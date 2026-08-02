@@ -1,0 +1,49 @@
+Original prompt: Keep working on the game: build a simple, fun, original 2D jungle adventure platformer with a classic pulp-adventure feel, using reusable art and a small production scope.
+
+## Current slice
+
+- Building a self-contained canvas game called Canopy Run.
+- Target loop: run, jump, climb, cross moving logs, collect trail markers, reach the temple gate.
+- Visual direction: bold, low-detail shapes with warm jungle colors and practical pulp-adventure props.
+- Added a self-contained playable build at `index.html`.
+- Added `window.render_game_to_text` and deterministic `window.advanceTime(ms)` hooks for repeatable browser checks.
+- Generated a reusable ImageGen asset pack under `assets/` covering the player, backdrop, terrain, hazards, collectibles, traversal props, temple gate, and foliage set dressing.
+- Added transparent generated sheets for a grounded bridge kit, six-pose running cycle, four-frame snake animation, and relic fragments.
+- Wired the generated canyon backdrop and temple gate into the current renderer with vector fallbacks, leaving the collision and state systems unchanged.
+- Swapped the generated player, terrain, hazards, marker, vine, moving-log, and foliage atlas regions into gameplay with vector fallbacks.
+- Added data-driven Route 2 (River of Roots), bridge collision surfaces with stone/root anchors, three relic-gated temple objectives per route, checkpoint respawns, motion particles, animated snakes, and a stronger running visual.
+- Added pause and mute controls plus procedural WebAudio cues for jumps, landings, pickups, hazards, checkpoints, locks, and wins.
+- Added end-of-run results with timer/death/relic summaries and per-route localStorage best times.
+- Generated and keyed a normalized Mara movement strip for slide/roll readability, plus six-panel jungle event and four-panel secret cave kits.
+- Added deterministic slide/roll physics with a shorter collision body, explicit climb-vs-jump input priority, optional Root-Cut Shortcut routing, and a living ambient layer of monkeys, birds, fireflies, and leaf swirls.
+- Added a keyed Route 2 rope-bridge collapse event: wobble warning, camera/particle/audio feedback, broken bridge art, and matching collision removal.
+- Added `README.md`, `asset-bible.md`, `package.json`, and a repeatable `tests/smoke.sh`/playtest matrix for the static build.
+
+## Next polish candidates
+
+- Use the reserved event-kit coconut and falling-branch frames for a future telegraphed micro-event.
+- Add a second optional route branch after the current two-route loop has more playtest data.
+
+## Validation notes
+
+- Title screen renders with a clear Enter prompt and the game starts from Enter or canvas click.
+- Running advances the player and camera without the live animation loop racing deterministic test steps.
+- Jumping clears the first thorn bed and collects the elevated marker.
+- Climbing the first vine reports `climbing: true` and lifts the player above the thorn bed.
+- Hazard collision enters the lose state; Enter restarts at the beginning with score reset.
+- No new console errors were reported by the Playwright client in the checked scenarios.
+- After the asset integration, the smoke test still reaches play mode, moves, jumps, collects a marker, and reports the same state fields.
+- The atlas gameplay smoke test shows the generated art in motion with no console errors; the climb scenario still reports `climbing: true` and the restart scenario still resets state.
+- The first long route attempt exposed a playability issue at the opening gap: jump timing was too exact, and Space silently restarted after a loss. Added a 120ms jump buffer, a slightly stronger jump arc, and Enter/R-only restart semantics.
+- A deterministic full-route playtest now reaches the temple gate with `mode: "win"`, `deaths: 0`, and no console errors; the final state reports the same completion message rendered by the end screen.
+- Added a translucent HUD backing panel for the route progress copy so it stays readable over the generated backdrop.
+- Final verification on a fresh loopback server passed the title/start, movement/jump, lose-with-Space, Enter restart, climbing, and temple-gate win scenarios with no console errors.
+- Grounded every bridge collision plane to its support banks after the first visual/physics pass revealed a mismatch.
+- Guided Route 1 completion passed with `mode: "win"`, `relics: 3/3`, checkpoint progression through Temple Approach, best-time persistence, and no console errors.
+- Guided Route 2 completion passed with `mode: "win"`, `relics: 3/3`, its own 24.3 second best time, and no console errors.
+- Checkpoint assertion passed: after a deliberate death past Stone Ledges, `R` respawned at the Stone Ledges spawn with the death count preserved.
+- Clean final smoke on a fresh loopback server loaded all generated sheets, rendered the new bridge/relic art, and reported no browser errors.
+- Repository smoke passed after the slide/event/doc pass; its screenshot shows the running silhouette, grounded bridge anchors, HUD, and generated terrain with no browser errors.
+- Guided Route 1 acceptance passed after the new movement layer with `mode: "win"`, `relics: 3/3`, and no browser errors.
+- Guided Route 2 acceptance passed with `mode: "win"`, `relics: 3/3`, and the bridge event reaching both `triggered: true` and `collapsed: true`; captured screenshots show the warning and collapsed scene.
+- Shortcut acceptance passed from the lower bank after the climb-control fix: `shortcut.used: true`, safe exit at x=1128, checkpoint progression, and no game errors.

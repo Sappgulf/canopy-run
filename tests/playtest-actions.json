@@ -1,0 +1,8 @@
+[
+  { "buttons": ["enter"], "frames": 1 },
+  { "buttons": ["right"], "frames": 18 },
+  { "buttons": ["right", "down"], "frames": 1 },
+  { "buttons": [], "frames": 8 },
+  { "buttons": ["right", "space"], "frames": 1 },
+  { "buttons": ["right"], "frames": 22 }
+]

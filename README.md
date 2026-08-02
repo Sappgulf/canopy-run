@@ -1,0 +1,50 @@
+# Canopy Run
+
+Canopy Run is a self-contained canvas platformer about Mara sprinting through two pulp-adventure jungle routes. It is intentionally small: one HTML entry point, generated art sheets, data-driven route definitions, and no runtime framework or server dependency.
+
+## Run locally
+
+```sh
+python3 -m http.server 5183 --bind 127.0.0.1
+```
+
+Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so the generated PNG assets load consistently.
+
+## Controls
+
+- `A/D` or `←/→`: run
+- `W/↑/Space`: jump
+- `↑/↓` near a vine: climb
+- `↓` while grounded: slide/roll
+- `P`: pause
+- `M`: mute or enable sound
+- `R`: resume from the latest checkpoint after a loss
+- `Enter`: start or restart the route
+- `1` / `2`: choose a route on the title/end screen
+- `F`: fullscreen
+
+Route 2 includes a discoverable Root-Cut Shortcut at the cave mouth. Press `↓` while standing at the cave entrance.
+
+## Test
+
+Run the deterministic browser smoke test from the repository root:
+
+```sh
+./tests/smoke.sh
+```
+
+The script starts a temporary loopback server, drives the bundled Playwright client, captures a screenshot and state JSON in `output/web-game/repo-smoke/`, and fails on browser console/page errors. Set `WEB_GAME_CLIENT_PATH` if the bundled client lives somewhere else.
+
+The full manual acceptance matrix is in [`tests/playtest-matrix.md`](tests/playtest-matrix.md). It covers both route wins, checkpoint respawn, bridge collapse, the shortcut, pause/mute, relic gating, and visual inspection.
+
+## Project map
+
+- [`index.html`](index.html): game loop, route data, physics, rendering, audio, and deterministic test hooks.
+- [`assets/`](assets/): keyed PNG atlases and generated source sheets.
+- [`asset-bible.md`](asset-bible.md): asset manifest, frame maps, use cases, and authoring rules.
+- [`progress.md`](progress.md): implementation history and validation notes.
+- [`tests/`](tests/): repeatable smoke actions and the guided playtest checklist.
+
+## Deploy
+
+This is a static site. Deploy the repository root as the Vercel project root with no build command and no output directory. The production deployment should include `index.html` and the complete `assets/` folder.

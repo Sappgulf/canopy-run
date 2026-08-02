@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canopy Run</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      overflow: hidden;
+      background: #15221d;
+      color: #f8e5b5;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    .game-shell { width: min(1120px, 96vw); }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      border: 3px solid #a87341;
+      border-radius: 10px;
+      background: #b9d7be;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .38), 0 0 0 6px rgba(247, 208, 135, .08);
+      image-rendering: auto;
+    }
+    .help {
+      margin-top: 10px;
+      text-align: center;
+      color: #d4c69f;
+      font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .04em;
+    }
+    @media (max-width: 700px) {
+      body { padding: 9px; }
+      .help { font-size: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <canvas id="game" width="960" height="540" aria-label="Canopy Run jungle adventure game"></canvas>
+    <div class="help">A/D or ←/→ move · W/↑/Space jump · climb vines with ↑/↓ · ↓ slide/roll · P pause · M sound · 1/2 routes · F fullscreen</div>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+      const MAX_WORLD_WIDTH = 5250;
+      const STEP = 1 / 60;
+      const GRAVITY = 1500;
+      const JUMP_VELOCITY = -650;
+      const JUMP_BUFFER_SECONDS = 0.12;
+
+      const imageAssets = {};
+      const assetSources = {
+        backdrop: 'assets/canopy-backdrop.png',
+        playerSheet: 'assets/mara-sprite-sheet.png',
+        runSheet: 'assets/mara-run-cycle.png',
+        movementSheet: 'assets/mara-movement-cycle.png',
+        terrainKit: 'assets/terrain-kit.png',
+        hazardSheet: 'assets/hazards-collectibles.png',
+        snakeSheet: 'assets/snake-animation.png',
+        relicSheet: 'assets/relic-fragments.png',
+        eventKit: 'assets/jungle-event-kit.png',
+        caveKit: 'assets/secret-cave-kit.png',
+        traversalProps: 'assets/traversal-props.png',
+        bridgeKit: 'assets/bridge-structure-kit.png',
+        foliageSet: 'assets/foliage-set-dressing.png',
+        templeGate: 'assets/temple-gate.png',
+      };
+      for (const [name, source] of Object.entries(assetSources)) {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = source;
+        imageAssets[name] = image;
+      }
+
+      const atlasRegions = {
+        playerSheet: [
+          [40, 364, 274, 605],
+          [314, 379, 313, 577],
+          [627, 295, 313, 649],
+          [941, 0, 280, 1001],
+        ],
+        bridgeKit: {
+          span: [80, 44, 1090, 330],
+          leftAnchor: [48, 354, 532, 500],
+          rightAnchor: [700, 354, 508, 500],
+          broken: [254, 855, 760, 385],
+        },
+        terrainKit: {
+          ground: [26, 541, 288, 215],
+          stone: [313, 555, 294, 196],
+        },
+        hazardSheet: {
+          thorns: [14, 474, 300, 277],
+          snake: [314, 475, 301, 282],
+          marker: [627, 487, 287, 267],
+        },
+        traversalProps: {
+          vine: [143, 41, 484, 1178],
+          log: [627, 391, 552, 491],
+        },
+        foliageSet: [
+          [29, 425, 285, 415],
+          [314, 378, 313, 460],
+          [627, 431, 313, 411],
+          [941, 378, 278, 473],
+        ],
+      };
+
+      function isAssetReady(name) {
+        return imageAssets[name] && imageAssets[name].complete && imageAssets[name].naturalWidth;
+      }
+
+      function drawAtlasRegion(name, region, dx, dy, dw, dh) {
+        const image = imageAssets[name];
+        if (!isAssetReady(name)) return false;
+        const scaleX = image.naturalWidth / 1254;
+        const scaleY = image.naturalHeight / 1254;
+        ctx.drawImage(image, region[0] * scaleX, region[1] * scaleY, region[2] * scaleX, region[3] * scaleY, dx, dy, dw, dh);
+        return true;
+      }
+
+      const animatedSheetRegions = {
+        runSheet: { frames: 6, top: .14, height: .72 },
+        movementSheet: { frames: 4, top: 0, height: 1 },
+        snakeSheet: { frames: 4, top: .13, height: .7 },
+        relicSheet: { frames: 4, top: .12, height: .74 },
+        eventKit: { frames: 6, top: 0, height: 1 },
+        caveKit: { frames: 4, top: 0, height: 1 },
+      };
+
+      function drawAnimatedSheetFrame(name, frame, dx, dy, dw, dh) {
+        const image = imageAssets[name];
+        const config = animatedSheetRegions[name];
+        if (!isAssetReady(name) || !config) return false;
+        const frameWidth = image.naturalWidth / config.frames;
+        const sourceY = image.naturalHeight * config.top;
+        const sourceHeight = image.naturalHeight * config.height;
+        const safeFrame = ((frame % config.frames) + config.frames) % config.frames;
+        ctx.drawImage(image, frameWidth * safeFrame, sourceY, frameWidth, sourceHeight, dx, dy, dw, dh);
+        return true;
+      }
+
+      const input = { held: new Set(), pressed: new Set() };
+      const state = {
+        mode: 'title',
+        route: 1,
+        routeData: null,
+        worldWidth: MAX_WORLD_WIDTH,
+        time: 0,
+        cameraX: 0,
+        score: 0,
+        deaths: 0,
+        message: '',
+        notice: '',
+        noticeTimer: 0,
+        checkpointIndex: 0,
+        checkpointName: 'Riverhead',
+        relicsCollected: 0,
+        relics: [],
+        events: [],
+        ambientEvents: [],
+        shortcut: { name: '', hint: '', entrance: null, exitX: 0, open: false, used: false },
+        paused: false,
+        audioEnabled: true,
+        bestRuns: {},
+        bestRun: null,
+        particles: [],
+        cameraShake: 0,
+        player: null,
+        platforms: [],
+        movingPlatforms: [],
+        hazards: [],
+        climbables: [],
+        markers: [],
+        goal: { x: 4980, y: 333, w: 92, h: 122 },
+      };
+
+      const keysFor = {
+        left: ['ArrowLeft', 'a', 'A'],
+        right: ['ArrowRight', 'd', 'D'],
+        up: ['ArrowUp', 'w', 'W'],
+        down: ['ArrowDown', 's', 'S'],
+        jump: [' ', 'Space', 'ArrowUp', 'w', 'W'],
+        slide: ['ArrowDown', 's', 'S'],
+      };
+
+      const levelPlatforms = [
+        { x: 0, y: 455, w: 600, h: 85, kind: 'ground' },
+        { x: 690, y: 455, w: 525, h: 85, kind: 'ground' },
+        { x: 1330, y: 440, w: 440, h: 100, kind: 'ground' },
+        { x: 1880, y: 455, w: 515, h: 85, kind: 'ground' },
+        { x: 2510, y: 420, w: 445, h: 120, kind: 'ground' },
+        { x: 3070, y: 455, w: 620, h: 85, kind: 'ground' },
+        { x: 3810, y: 440, w: 470, h: 100, kind: 'ground' },
+        { x: 4380, y: 455, w: 870, h: 85, kind: 'ground' },
+        { x: 338, y: 365, w: 165, h: 18, kind: 'ledge' },
+        { x: 818, y: 350, w: 170, h: 18, kind: 'ledge' },
+        { x: 1468, y: 322, w: 162, h: 18, kind: 'ledge' },
+        { x: 2078, y: 355, w: 148, h: 18, kind: 'ledge' },
+        { x: 2660, y: 300, w: 180, h: 18, kind: 'ledge' },
+        { x: 3320, y: 350, w: 176, h: 18, kind: 'ledge' },
+        { x: 3940, y: 318, w: 180, h: 18, kind: 'ledge' },
+        { x: 4620, y: 350, w: 205, h: 18, kind: 'ledge' },
+      ];
+
+      const baseMovingPlatforms = [
+        { baseX: 575, y: 390, w: 112, h: 18, range: 68, speed: 1.15, phase: 0.3 },
+        { baseX: 1205, y: 366, w: 106, h: 18, range: 72, speed: 1.05, phase: 1.2 },
+        { baseX: 1765, y: 392, w: 112, h: 18, range: 74, speed: 0.9, phase: 2.1 },
+        { baseX: 2398, y: 365, w: 110, h: 18, range: 80, speed: 1.1, phase: 0.8 },
+        { baseX: 2960, y: 390, w: 112, h: 18, range: 70, speed: 1.25, phase: 1.9 },
+        { baseX: 3694, y: 370, w: 108, h: 18, range: 74, speed: 1.0, phase: 2.7 },
+      ];
+
+      const baseHazards = [
+        { x: 428, y: 437, w: 62, h: 18, type: 'thorns' },
+        { x: 1036, y: 437, w: 56, h: 18, type: 'thorns' },
+        { x: 1548, y: 422, w: 62, h: 18, type: 'thorns' },
+        { x: 2150, y: 437, w: 70, h: 18, type: 'thorns' },
+        { x: 2772, y: 402, w: 60, h: 18, type: 'thorns' },
+        { x: 3448, y: 437, w: 64, h: 18, type: 'thorns' },
+        { x: 4080, y: 422, w: 62, h: 18, type: 'thorns' },
+        { x: 4700, y: 437, w: 70, h: 18, type: 'thorns' },
+        { x: 1108, y: 418, w: 32, h: 20, type: 'snake' },
+        { x: 1960, y: 418, w: 32, h: 20, type: 'snake' },
+        { x: 3195, y: 418, w: 32, h: 20, type: 'snake' },
+        { x: 4495, y: 418, w: 32, h: 20, type: 'snake' },
+      ];
+
+      const baseClimbables = [
+        { x: 1010, y: 350, w: 26, h: 105 },
+        { x: 2282, y: 355, w: 26, h: 100 },
+        { x: 3260, y: 350, w: 26, h: 105 },
+        { x: 4570, y: 350, w: 26, h: 105 },
+      ];
+
+      const baseMarkers = [
+        { x: 220, y: 415 }, { x: 420, y: 325 }, { x: 760, y: 415 },
+        { x: 900, y: 310 }, { x: 1410, y: 400 }, { x: 1535, y: 280 },
+        { x: 2010, y: 415 }, { x: 2148, y: 313 }, { x: 2605, y: 380 },
+        { x: 2745, y: 260 }, { x: 3265, y: 415 }, { x: 3400, y: 310 },
+        { x: 3900, y: 400 }, { x: 4020, y: 278 }, { x: 4490, y: 415 },
+        { x: 4705, y: 310 }, { x: 4860, y: 415 },
+      ];
+
+      const route1Data = {
+        id: 1,
+        name: 'Canopy Run',
+        worldWidth: 5250,
+        platforms: levelPlatforms,
+        movingPlatforms: baseMovingPlatforms,
+        hazards: baseHazards,
+        climbables: baseClimbables,
+        markers: baseMarkers,
+        relics: [
+          { x: 260, y: 415, frame: 0 },
+          { x: 1565, y: 400, frame: 1 },
+          { x: 3990, y: 400, frame: 3 },
+        ],
+        checkpoints: [
+          { x: 0, name: 'Riverhead', spawnX: 86, spawnY: 400 },
+          { x: 1330, name: 'Stone Ledges', spawnX: 1360, spawnY: 385 },
+          { x: 2510, name: 'Root Garden', spawnX: 2540, spawnY: 365 },
+          { x: 3810, name: 'Temple Approach', spawnX: 3840, spawnY: 385 },
+        ],
+        bridges: [
+          { x: 548, y: 350, w: 168, h: 88, groundY: 455 },
+          { x: 1162, y: 342, w: 198, h: 88, groundY: 455 },
+          { x: 1735, y: 346, w: 190, h: 88, groundY: 455 },
+          { x: 2352, y: 320, w: 194, h: 90, groundY: 455 },
+          { x: 2930, y: 344, w: 190, h: 88, groundY: 455 },
+          { x: 3654, y: 325, w: 188, h: 90, groundY: 455 },
+          { x: 4238, y: 342, w: 190, h: 88, groundY: 455 },
+        ],
+        foliage: [
+          { x: 154, groundY: 455, frame: 0, w: 112, h: 164 },
+          { x: 1070, groundY: 455, frame: 1, w: 92, h: 142 },
+          { x: 1815, groundY: 455, frame: 2, w: 126, h: 146 },
+          { x: 2870, groundY: 420, frame: 3, w: 104, h: 176 },
+          { x: 3770, groundY: 440, frame: 0, w: 116, h: 168 },
+          { x: 4300, groundY: 455, frame: 2, w: 120, h: 144 },
+        ],
+        waterfalls: [
+          { x: 465, width: 125 }, { x: 1185, width: 115 },
+          { x: 2390, width: 118 }, { x: 3650, width: 120 },
+        ],
+        events: [],
+        ambient: [
+          { frame: 0, x: 1070, y: 334, w: 64, h: 64, kind: 'monkey', drift: .5 },
+          { frame: 1, x: 2140, y: 146, w: 104, h: 46, kind: 'birds', drift: 1.4 },
+          { frame: 3, x: 2440, y: 242, w: 76, h: 66, kind: 'fireflies', drift: .4 },
+          { frame: 5, x: 3440, y: 174, w: 78, h: 68, kind: 'leaves', drift: 1 },
+        ],
+        shortcut: null,
+        temple: { x: 4840, y: 325 },
+        goal: { x: 4980, y: 333, w: 92, h: 122 },
+      };
+
+      const route2Data = {
+        id: 2,
+        name: 'River of Roots',
+        worldWidth: 3000,
+        platforms: [
+          { x: 0, y: 455, w: 520, h: 85, kind: 'ground' },
+          { x: 620, y: 420, w: 410, h: 120, kind: 'ground' },
+          { x: 1120, y: 455, w: 510, h: 85, kind: 'ground' },
+          { x: 1720, y: 390, w: 380, h: 150, kind: 'ground' },
+          { x: 2200, y: 455, w: 800, h: 85, kind: 'ground' },
+          { x: 230, y: 350, w: 150, h: 18, kind: 'ledge' },
+          { x: 755, y: 310, w: 170, h: 18, kind: 'ledge' },
+          { x: 1260, y: 345, w: 160, h: 18, kind: 'ledge' },
+          { x: 1835, y: 295, w: 170, h: 18, kind: 'ledge' },
+          { x: 2470, y: 340, w: 190, h: 18, kind: 'ledge' },
+        ],
+        movingPlatforms: [
+          { baseX: 512, y: 390, w: 105, h: 18, range: 55, speed: 1.2, phase: .3 },
+          { baseX: 1635, y: 350, w: 95, h: 18, range: 58, speed: 1.05, phase: 1.8 },
+          { baseX: 2105, y: 370, w: 100, h: 18, range: 64, speed: .92, phase: 2.4 },
+        ],
+        hazards: [
+          { x: 292, y: 437, w: 60, h: 18, type: 'thorns' },
+          { x: 804, y: 402, w: 58, h: 18, type: 'thorns' },
+          { x: 1300, y: 437, w: 62, h: 18, type: 'thorns' },
+          { x: 2540, y: 437, w: 62, h: 18, type: 'thorns' },
+          { x: 930, y: 383, w: 32, h: 20, type: 'snake' },
+          { x: 1848, y: 350, w: 32, h: 20, type: 'snake' },
+          { x: 2670, y: 418, w: 32, h: 20, type: 'snake' },
+        ],
+        climbables: [
+          { x: 720, y: 310, w: 26, h: 110 },
+          { x: 1272, y: 335, w: 26, h: 120 },
+          { x: 1870, y: 295, w: 26, h: 95 },
+          { x: 2490, y: 340, w: 26, h: 115 },
+        ],
+        markers: [
+          { x: 160, y: 415 }, { x: 302, y: 315 }, { x: 700, y: 380 },
+          { x: 850, y: 265 }, { x: 1170, y: 415 }, { x: 1320, y: 300 },
+          { x: 1795, y: 350 }, { x: 1930, y: 250 }, { x: 2300, y: 415 },
+          { x: 2520, y: 295 }, { x: 2790, y: 415 },
+        ],
+        relics: [
+          { x: 420, y: 415, frame: 0 },
+          { x: 1410, y: 415, frame: 1 },
+          { x: 2440, y: 415, frame: 3 },
+        ],
+        checkpoints: [
+          { x: 0, name: 'River Camp', spawnX: 86, spawnY: 400 },
+          { x: 1120, name: 'Fern Shelf', spawnX: 1160, spawnY: 400 },
+          { x: 2200, name: 'Broken Bridge', spawnX: 2240, spawnY: 400 },
+        ],
+        bridges: [
+          { x: 470, y: 335, w: 190, h: 90, groundY: 455 },
+          { x: 1000, y: 342, w: 180, h: 90, groundY: 455 },
+          { x: 1610, y: 315, w: 190, h: 90, groundY: 455, eventKey: 'old-rope-bridge' },
+          { x: 2080, y: 340, w: 190, h: 90, groundY: 455 },
+        ],
+        foliage: [
+          { x: 138, groundY: 455, frame: 0, w: 112, h: 164 },
+          { x: 675, groundY: 420, frame: 1, w: 92, h: 142 },
+          { x: 1070, groundY: 455, frame: 2, w: 126, h: 146 },
+          { x: 1660, groundY: 390, frame: 3, w: 104, h: 176 },
+          { x: 2160, groundY: 455, frame: 0, w: 116, h: 168 },
+          { x: 2730, groundY: 455, frame: 2, w: 120, h: 144 },
+        ],
+        waterfalls: [
+          { x: 390, width: 110 }, { x: 1030, width: 95 },
+          { x: 1618, width: 105 }, { x: 2150, width: 110 },
+        ],
+        events: [
+          {
+            key: 'old-rope-bridge',
+            type: 'collapseBridge',
+            name: 'Old Rope Bridge',
+            bridgeX: 1610,
+            triggerX: 1575,
+            collapseDelay: 1.1,
+          },
+        ],
+        ambient: [
+          { frame: 0, x: 662, y: 348, w: 64, h: 64, kind: 'monkey', drift: .6 },
+          { frame: 1, x: 1162, y: 150, w: 100, h: 44, kind: 'birds', drift: 1.2 },
+          { frame: 3, x: 1902, y: 224, w: 78, h: 66, kind: 'fireflies', drift: .45 },
+          { frame: 5, x: 2312, y: 184, w: 78, h: 68, kind: 'leaves', drift: .9 },
+        ],
+        shortcut: {
+          name: 'Root-Cut Shortcut',
+          hint: 'Down at the cave mouth',
+          entrance: { x: 805, y: 224, w: 108, h: 94 },
+          trigger: { x: 805, y: 224, w: 108, h: 196 },
+          exitX: 1128,
+          exitY: 407,
+        },
+        temple: { x: 2630, y: 325 },
+        goal: { x: 2780, y: 333, w: 92, h: 122 },
+      };
+
+      function getRouteData(route = state.route) { return route === 2 ? route2Data : route1Data; }
+
+      function readBestRuns() {
+        try { return JSON.parse(localStorage.getItem('canopy-run-best-v2') || '{}'); }
+        catch (_) { return {}; }
+      }
+
+      function writeBestRun() {
+        const run = {
+          route: state.route,
+          time: Math.round(state.time * 100) / 100,
+          score: state.score,
+          relics: state.relicsCollected,
+          deaths: state.deaths,
+        };
+        const key = String(state.route);
+        const previous = state.bestRuns[key];
+        if (!previous || run.time < previous.time) {
+          state.bestRuns[key] = run;
+          state.bestRun = run;
+          try { localStorage.setItem('canopy-run-best-v2', JSON.stringify(state.bestRuns)); }
+          catch (_) { /* Best runs are a convenience, not a requirement. */ }
+        }
+      }
+
+      function buildPlatforms(data) {
+        const bridgePlatforms = data.bridges.map(bridge => ({
+          x: bridge.x + 14,
+          y: bridge.groundY - 2,
+          w: bridge.w - 28,
+          h: 20,
+          kind: 'bridge',
+          eventKey: bridge.eventKey || null,
+        }));
+        return data.platforms.concat(bridgePlatforms).map(platform => ({ ...platform }));
+      }
+
+      function resetSetPieces(data) {
+        state.events = (data.events || []).map((event, index) => ({
+          ...event,
+          key: event.key || `${event.type || 'event'}-${index}`,
+          triggered: false,
+          collapsed: false,
+          timer: 0,
+        }));
+        state.ambientEvents = (data.ambient || []).map(event => ({ ...event }));
+        state.shortcut = data.shortcut ? {
+          ...data.shortcut,
+          entrance: { ...data.shortcut.entrance },
+          trigger: data.shortcut.trigger ? { ...data.shortcut.trigger } : { ...data.shortcut.entrance },
+          open: false,
+          used: false,
+        } : { name: '', hint: '', entrance: null, trigger: null, exitX: 0, exitY: 0, open: false, used: false };
+      }
+
+      function checkpointStats(data, checkpointIndex) {
+        const checkpoint = data.checkpoints[checkpointIndex] || data.checkpoints[0];
+        return {
+          score: data.markers.filter(marker => marker.x < checkpoint.x).length,
+          relics: data.relics.filter(relic => relic.x < checkpoint.x).length,
+        };
+      }
+
+      function resetGame(route = state.route, checkpointIndex = 0) {
+        const data = getRouteData(route);
+        const checkpoint = data.checkpoints[checkpointIndex] || data.checkpoints[0];
+        const stats = checkpointStats(data, checkpointIndex);
+        state.route = data.id;
+        state.routeData = data;
+        state.worldWidth = data.worldWidth;
+        state.mode = 'play';
+        state.time = 0;
+        state.cameraX = 0;
+        state.score = stats.score;
+        state.deaths = 0;
+        state.message = '';
+        state.notice = '';
+        state.noticeTimer = 0;
+        state.checkpointIndex = checkpointIndex;
+        state.checkpointName = checkpoint.name;
+        state.relicsCollected = stats.relics;
+        state.paused = false;
+        state.particles = [];
+        state.cameraShake = 0;
+        state.goal = { ...data.goal };
+        state.bestRun = state.bestRuns[String(data.id)] || null;
+        state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 0, sliding: false, slideTimer: 0, slideCooldown: 0 };
+        state.platforms = buildPlatforms(data);
+        state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
+        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.climbables = data.climbables.map(vine => ({ ...vine }));
+        state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
+        state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
+        resetSetPieces(data);
+      }
+
+      let audioContext = null;
+
+      function ensureAudio() {
+        if (!state.audioEnabled) return null;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          if (!audioContext) audioContext = new AudioContextClass();
+          if (audioContext.state === 'suspended') audioContext.resume();
+          return audioContext;
+        } catch (_) { return null; }
+      }
+
+      function playSound(kind) {
+        const context = ensureAudio();
+        if (!context) return;
+        const settings = {
+          jump: [420, 660, .09, 'triangle', .035],
+          land: [150, 95, .07, 'sine', .025],
+          collect: [660, 990, .13, 'triangle', .04],
+          relic: [310, 880, .24, 'sine', .05],
+          hit: [150, 70, .24, 'sawtooth', .045],
+          checkpoint: [260, 520, .2, 'triangle', .04],
+          locked: [190, 130, .16, 'square', .025],
+          win: [440, 880, .42, 'triangle', .05],
+          pause: [280, 280, .08, 'sine', .025],
+          slide: [220, 120, .12, 'sawtooth', .025],
+          collapse: [120, 55, .35, 'sawtooth', .04],
+          cave: [380, 760, .18, 'triangle', .04],
+        }[kind];
+        if (!settings) return;
+        const [from, to, duration, type, volume] = settings;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(from, context.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(40, to), context.currentTime + duration);
+        gain.gain.setValueAtTime(volume, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + duration);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + duration);
+      }
+
+      function showNotice(text, duration = 2.4) {
+        state.notice = text;
+        state.noticeTimer = duration;
+      }
+
+      function respawnAtCheckpoint() {
+        const data = state.routeData || getRouteData();
+        const checkpoint = data.checkpoints[state.checkpointIndex] || data.checkpoints[0];
+        const stats = checkpointStats(data, state.checkpointIndex);
+        state.mode = 'play';
+        state.message = '';
+        state.notice = `Back to ${checkpoint.name}`;
+        state.noticeTimer = 2.6;
+        state.score = stats.score;
+        state.relicsCollected = stats.relics;
+        state.paused = false;
+        state.particles = [];
+        state.cameraShake = 0;
+        state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 1.5, sliding: false, slideTimer: 0, slideCooldown: 0 };
+        state.platforms = buildPlatforms(data);
+        state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
+        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.climbables = data.climbables.map(vine => ({ ...vine }));
+        state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
+        state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
+        resetSetPieces(data);
+        state.cameraX = Math.max(0, Math.min(state.worldWidth - W, checkpoint.spawnX - 190));
+        playSound('checkpoint');
+      }
+
+      function isDown(group) { return keysFor[group].some(key => input.held.has(key)); }
+      function wasPressed(group) { return keysFor[group].some(key => input.pressed.has(key)); }
+
+      function startOrRestart(fullRestart = false) {
+        if (state.mode === 'title' || state.mode === 'win') resetGame(state.route, 0);
+        else if (state.mode === 'lose') {
+          if (fullRestart) resetGame(state.route, 0);
+          else respawnAtCheckpoint();
+        }
+      }
+
+      function togglePause() {
+        if (state.mode !== 'play' && !state.paused) return;
+        state.paused = !state.paused;
+        showNotice(state.paused ? 'Paused' : 'Back in the canopy', 1.4);
+        playSound('pause');
+      }
+
+      function toggleAudio() {
+        state.audioEnabled = !state.audioEnabled;
+        showNotice(state.audioEnabled ? 'Sound on' : 'Sound muted', 1.5);
+        if (state.audioEnabled) playSound('collect');
+      }
+
+      function handleKeyDown(event) {
+        const key = event.key;
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'Enter'].includes(key)) event.preventDefault();
+        if (!input.held.has(key)) input.pressed.add(key);
+        input.held.add(key);
+        if ((key === '1' || key === '2') && state.mode !== 'play') {
+          const selectedRoute = Number(key);
+          resetGame(selectedRoute, 0);
+          state.mode = 'title';
+          state.bestRun = state.bestRuns[String(selectedRoute)] || null;
+          playSound('collect');
+        }
+        if (key === 'Enter' && state.mode !== 'play') startOrRestart(true);
+        if (key === 'r' || key === 'R') startOrRestart();
+        if (key === 'f' || key === 'F') toggleFullscreen();
+        if (key === 'p' || key === 'P') togglePause();
+        if (key === 'm' || key === 'M') toggleAudio();
+      }
+
+      function handleKeyUp(event) { input.held.delete(event.key); }
+
+      canvas.addEventListener('pointerdown', () => { ensureAudio(); startOrRestart(true); });
+      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('keyup', handleKeyUp);
+      document.addEventListener('fullscreenchange', resizeCanvas);
+      window.addEventListener('resize', resizeCanvas);
+
+      async function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) await canvas.requestFullscreen();
+          else await document.exitFullscreen();
+        } catch (_) { /* Fullscreen is optional. */ }
+      }
+
+      function resizeCanvas() {
+        if (document.fullscreenElement) {
+          canvas.style.width = '100vw';
+          canvas.style.height = '100vh';
+        } else {
+          canvas.style.width = '';
+          canvas.style.height = '';
+        }
+      }
+
+      function overlap(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      function currentPlatforms() {
+        const activeStatic = state.platforms.filter(platform => {
+          if (!platform.eventKey) return true;
+          const event = state.events.find(candidate => candidate.key === platform.eventKey);
+          return !event || !event.collapsed;
+        });
+        return activeStatic.concat(state.movingPlatforms);
+      }
+
+      function setSliding(player, sliding) {
+        if (player.sliding === sliding) return;
+        if (sliding) {
+          player.sliding = true;
+          player.h = 32;
+          player.y += 16;
+        } else {
+          player.sliding = false;
+          player.y -= 16;
+          player.h = 48;
+          player.slideTimer = 0;
+        }
+      }
+
+      function updateSetPieces(dt) {
+        const p = state.player;
+        for (const event of state.events) {
+          if (event.type !== 'collapseBridge') continue;
+          if (!event.triggered && p.x >= event.triggerX) {
+            event.triggered = true;
+            event.timer = 0;
+            showNotice(`${event.name} is giving way!`, 2.4);
+            spawnParticles(p.x + p.w / 2, p.y + p.h, '#d7a15d', 12, 1.1);
+            state.cameraShake = .35;
+            playSound('collapse');
+          } else if (event.triggered && !event.collapsed) {
+            event.timer += dt;
+            if (event.timer >= event.collapseDelay) {
+              event.collapsed = true;
+              showNotice(`${event.name} collapsed · keep moving`, 2.4);
+              spawnParticles(event.bridgeX || p.x, 430, '#a56b45', 18, 1.5);
+              state.cameraShake = .8;
+              playSound('collapse');
+            }
+          }
+        }
+      }
+
+      function tryShortcut(player, wasOnGround) {
+        const shortcut = state.shortcut;
+        if (!shortcut.entrance || shortcut.used || !wasOnGround || !wasPressed('slide')) return;
+        if (!overlap(player, shortcut.trigger || shortcut.entrance)) return;
+        if (player.sliding) setSliding(player, false);
+        shortcut.open = true;
+        shortcut.used = true;
+        player.x = shortcut.exitX;
+        player.y = shortcut.exitY;
+        player.vx = 150;
+        player.vy = 0;
+        player.onGround = false;
+        showNotice(`${shortcut.name} opened · shortcut!`, 2.6);
+        spawnParticles(shortcut.entrance.x + shortcut.entrance.w / 2, shortcut.entrance.y + shortcut.entrance.h / 2, '#dca34c', 18, 1.25);
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#dca34c', 18, 1.25);
+        state.cameraShake = .25;
+        playSound('cave');
+      }
+
+      function updateMovingPlatforms() {
+        const p = state.player;
+        const rider = p && p.onGround ? state.movingPlatforms.find(platform =>
+          Math.abs(p.y + p.h - platform.y) < 6 && p.x + p.w > platform.x && p.x < platform.x + platform.w) : null;
+        const previousX = rider ? rider.x : 0;
+        for (const platform of state.movingPlatforms) {
+          platform.x = platform.baseX + Math.sin(state.time * platform.speed + platform.phase) * platform.range;
+        }
+        if (rider && p) p.x += rider.x - previousX;
+      }
+
+      function findClimbable() {
+        const p = state.player;
+        return state.climbables.find(v => p.x + p.w > v.x - 12 && p.x < v.x + v.w + 12 && p.y + p.h > v.y - 8 && p.y < v.y + v.h + 8);
+      }
+
+      function spawnParticles(x, y, color, count = 8, spread = 1) {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + state.time * .7;
+          const speed = (28 + (i % 4) * 14) * spread;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 28,
+            gravity: 110,
+            life: .55 + (i % 3) * .08,
+            maxLife: .55 + (i % 3) * .08,
+            size: 2 + (i % 3),
+            color,
+          });
+        }
+        if (state.particles.length > 120) state.particles.splice(0, state.particles.length - 120);
+      }
+
+      function updateParticles(dt) {
+        for (const particle of state.particles) {
+          particle.life -= dt;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.vy += particle.gravity * dt;
+        }
+        state.particles = state.particles.filter(particle => particle.life > 0);
+        state.cameraShake = Math.max(0, state.cameraShake - dt * 4);
+        state.noticeTimer = Math.max(0, state.noticeTimer - dt);
+        if (state.noticeTimer <= 0) state.notice = '';
+      }
+
+      function update(dt) {
+        if (state.paused) return;
+        if (state.mode !== 'play') {
+          updateParticles(dt);
+          return;
+        }
+        state.time += dt;
+        updateMovingPlatforms();
+        updateSetPieces(dt);
+        updateParticles(dt);
+
+        const p = state.player;
+        const wasOnGround = p.onGround;
+        p.onGround = false;
+        p.coyote = wasOnGround ? 0.1 : Math.max(0, p.coyote - dt);
+        p.invincible = Math.max(0, p.invincible - dt);
+        p.slideCooldown = Math.max(0, p.slideCooldown - dt);
+        const jumpPressed = wasPressed('jump');
+        const jumpFromClimb = input.pressed.has(' ') || input.pressed.has('Space');
+        if (jumpPressed) p.jumpBuffer = JUMP_BUFFER_SECONDS;
+        else p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+
+        const axis = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
+        const vertical = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
+        const climbable = findClimbable();
+        p.climbing = Boolean(climbable && vertical !== 0);
+        if (!p.climbing && !p.sliding && wasOnGround && wasPressed('slide') && p.slideCooldown <= 0) {
+          if (axis) p.facing = axis;
+          setSliding(p, true);
+          p.slideTimer = .62;
+          p.slideCooldown = .72;
+          p.vx = p.facing * Math.max(270, Math.abs(p.vx));
+          playSound('slide');
+          spawnParticles(p.x + p.w / 2, p.y + p.h, '#d8c18a', 7, .75);
+        }
+        if (p.sliding) {
+          p.slideTimer = Math.max(0, p.slideTimer - dt);
+          if (p.slideTimer <= 0 || jumpPressed) setSliding(p, false);
+        }
+
+        if (p.climbing) {
+          p.vx = axis * 100;
+          p.vy = vertical * 150;
+          p.y += p.vy * dt;
+          p.y = Math.max(climbable.y - p.h + 3, Math.min(climbable.y + climbable.h - 3, p.y));
+          if (jumpFromClimb) {
+            p.climbing = false;
+            p.vy = JUMP_VELOCITY * 0.82;
+            p.jumpBuffer = 0;
+            playSound('jump');
+            spawnParticles(p.x + p.w / 2, p.y + p.h, '#d6be77', 5, .7);
+          }
+        } else if (p.sliding) {
+          p.vx = p.facing * Math.max(270, Math.abs(p.vx) * .985);
+          p.vy += GRAVITY * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        } else {
+          const desired = axis * 235;
+          const blend = Math.min(1, (axis ? 1450 : 1900) * dt / 235);
+          p.vx += (desired - p.vx) * blend;
+          if (axis) p.facing = axis;
+          p.vy += GRAVITY * dt;
+          if (p.jumpBuffer > 0 && (wasOnGround || p.coyote > 0)) {
+            p.vy = JUMP_VELOCITY;
+            p.onGround = false;
+            p.coyote = 0;
+            p.jumpBuffer = 0;
+            playSound('jump');
+            spawnParticles(p.x + p.w / 2, p.y + p.h, '#d6be77', 6, .75);
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+
+        p.x = Math.max(0, Math.min(state.worldWidth - p.w, p.x));
+        const previousBottom = p.y + p.h - p.vy * dt;
+        if (!p.climbing && p.vy >= 0) {
+          for (const platform of currentPlatforms()) {
+            const horizontal = p.x + p.w > platform.x && p.x < platform.x + platform.w;
+            if (horizontal && previousBottom <= platform.y + 5 && p.y + p.h >= platform.y && p.y + p.h < platform.y + platform.h + 22) {
+              p.y = platform.y - p.h;
+              p.vy = 0;
+              p.onGround = true;
+              break;
+            }
+          }
+        }
+
+        if (p.onGround) {
+          p.coyote = 0.1;
+          if (!wasOnGround) {
+            spawnParticles(p.x + p.w / 2, p.y + p.h, '#d8c18a', 8, .9);
+            playSound('land');
+          }
+        }
+
+        tryShortcut(p, wasOnGround || p.onGround);
+
+        for (let i = state.checkpointIndex + 1; i < state.routeData.checkpoints.length; i++) {
+          const checkpoint = state.routeData.checkpoints[i];
+          if (p.x >= checkpoint.x) {
+            state.checkpointIndex = i;
+            state.checkpointName = checkpoint.name;
+            showNotice(`Checkpoint · ${checkpoint.name}`, 2.8);
+            spawnParticles(p.x + p.w / 2, p.y + p.h / 2, '#f1ca68', 14, 1.1);
+            playSound('checkpoint');
+          }
+        }
+
+        for (const marker of state.markers) {
+          if (!marker.got && Math.hypot(p.x + p.w / 2 - marker.x, p.y + p.h / 2 - marker.y) < 28) {
+            marker.got = true;
+            state.score += 1;
+            spawnParticles(marker.x, marker.y, '#f4ce72', 10, 1.1);
+            playSound('collect');
+          }
+        }
+        for (const relic of state.relics) {
+          const relicNear = Math.abs(p.x + p.w / 2 - relic.x) < 48 && Math.abs(p.y + p.h / 2 - relic.y) < 120;
+          if (!relic.got && relicNear) {
+            relic.got = true;
+            state.relicsCollected += 1;
+            showNotice(`Relic fragment recovered · ${state.relicsCollected}/${state.relics.length}`, 2.2);
+            spawnParticles(relic.x, relic.y, '#f4b94f', 18, 1.3);
+            playSound('relic');
+          }
+        }
+        for (const hazard of state.hazards) {
+          if (overlap(p, hazard) && p.invincible <= 0) { loseGame(); return; }
+        }
+        if (p.y > H + 130) { loseGame(); return; }
+        if (overlap(p, state.goal)) { winGame(); return; }
+
+        const targetCamera = Math.max(0, Math.min(state.worldWidth - W, p.x - 290));
+        state.cameraX += (targetCamera - state.cameraX) * Math.min(1, dt * 7);
+      }
+
+      function loseGame() {
+        state.mode = 'lose';
+        state.deaths += 1;
+        state.message = state.player.y > H ? 'The jungle claimed the route.' : 'Watch the thorns and keep moving.';
+        showNotice(`Checkpoint ready · ${state.checkpointName}`, 4);
+        state.cameraShake = 1;
+        spawnParticles(state.player.x + state.player.w / 2, Math.min(H - 15, state.player.y + state.player.h / 2), '#d66b4f', 16, 1.4);
+        playSound('hit');
+      }
+
+      function winGame() {
+        const remainingRelics = state.relics.length - state.relicsCollected;
+        if (remainingRelics > 0) {
+          state.message = `The temple is sealed — find ${remainingRelics} more relic fragment${remainingRelics === 1 ? '' : 's'}.`;
+          showNotice(state.message, 3.2);
+          state.player.vx = -90;
+          state.cameraShake = .25;
+          playSound('locked');
+          return;
+        }
+        state.mode = 'win';
+        state.message = state.score === state.markers.length ? 'Every trail marker found!' : 'The temple route is yours.';
+        writeBestRun();
+        playSound('win');
+      }
+
+      function roundedRect(x, y, w, h, radius, fill, stroke) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, radius);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+      }
+
+      function drawBackground() {
+        if (imageAssets.backdrop.complete && imageAssets.backdrop.naturalWidth) {
+          const offset = -((state.cameraX * 0.14) % W);
+          ctx.drawImage(imageAssets.backdrop, offset, 0, W, H);
+          ctx.drawImage(imageAssets.backdrop, offset + W, 0, W, H);
+          return;
+        }
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#82b5aa');
+        sky.addColorStop(.55, '#c9d7ae');
+        sky.addColorStop(1, '#e7c88d');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(255, 236, 165, .62)';
+        ctx.beginPath(); ctx.arc(750, 100, 54, 0, Math.PI * 2); ctx.fill();
+
+        const far = -state.cameraX * .12;
+        ctx.fillStyle = '#6f9c83';
+        for (let i = -1; i < 9; i++) {
+          const x = i * 190 + far;
+          ctx.beginPath(); ctx.moveTo(x, 345); ctx.quadraticCurveTo(x + 85, 250, x + 190, 345); ctx.lineTo(x + 190, H); ctx.lineTo(x, H); ctx.fill();
+        }
+        const mid = -state.cameraX * .23;
+        ctx.fillStyle = '#3f755d';
+        for (let i = -1; i < 8; i++) {
+          const x = i * 240 + mid;
+          ctx.fillRect(x + 32, 220, 27, 260);
+          ctx.beginPath(); ctx.arc(x + 45, 205, 85, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x + 112, 275, 70, 0, Math.PI * 2); ctx.fill();
+        }
+        const near = -state.cameraX * .42;
+        ctx.fillStyle = '#24533e';
+        for (let i = -1; i < 9; i++) {
+          const x = i * 170 + near;
+          ctx.fillRect(x + 22, 180, 23, 330);
+          ctx.beginPath(); ctx.arc(x + 36, 170, 74, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x + 95, 260, 62, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(245, 232, 181, .2)';
+        for (let i = 0; i < 7; i++) {
+          const x = ((i * 210 - state.cameraX * .55) % (W + 260)) - 120;
+          ctx.fillRect(x, 80 + (i % 3) * 54, 7, 290);
+        }
+      }
+
+      function drawWaterfall(worldX, width = 100) {
+        if (imageAssets.backdrop.complete && imageAssets.backdrop.naturalWidth) return;
+        const x = worldX - state.cameraX;
+        if (x < -width || x > W + width) return;
+        ctx.fillStyle = '#d9e7d2';
+        ctx.fillRect(x, 210, width, 250);
+        ctx.fillStyle = 'rgba(255,255,255,.45)';
+        for (let i = 0; i < 5; i++) ctx.fillRect(x + 12 + i * 17, 210, 5, 235);
+        ctx.fillStyle = 'rgba(202, 233, 219, .45)';
+        ctx.beginPath(); ctx.ellipse(x + width / 2, 454, width * .75, 18, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function drawFoliage() {
+        if (!isAssetReady('foliageSet')) return;
+        for (const prop of state.routeData.foliage) {
+          const x = prop.x - state.cameraX;
+          if (x + prop.w < -30 || x > W + 30) continue;
+          drawAtlasRegion('foliageSet', atlasRegions.foliageSet[prop.frame], x, prop.groundY - prop.h, prop.w, prop.h);
+        }
+      }
+
+      function drawAmbientEvents() {
+        if (!isAssetReady('eventKit')) return;
+        for (const event of state.ambientEvents) {
+          const drift = event.drift || 1;
+          const motion = Math.sin(state.time * drift + event.x * .01);
+          const bob = event.kind === 'fireflies' ? motion * 5 : motion * 2;
+          const sway = event.kind === 'birds' ? motion * 18 : (event.kind === 'leaves' ? motion * 8 : 0);
+          const x = event.x - state.cameraX + sway;
+          if (x + event.w < -40 || x > W + 40) continue;
+          ctx.save();
+          if (event.kind === 'fireflies') ctx.globalAlpha = .58 + (motion + 1) * .16;
+          drawAnimatedSheetFrame('eventKit', event.frame, x, event.y + bob, event.w, event.h);
+          ctx.restore();
+        }
+      }
+
+      function drawShortcut() {
+        const shortcut = state.shortcut;
+        if (!shortcut.entrance || !isAssetReady('caveKit')) return;
+        const entranceX = shortcut.entrance.x - state.cameraX - 26;
+        if (entranceX + 250 < -40 || entranceX > W + 40) return;
+        drawAnimatedSheetFrame('caveKit', 0, entranceX, shortcut.entrance.y - 8, 150, 116);
+        drawAnimatedSheetFrame('caveKit', 1, entranceX + 148, shortcut.entrance.y + 10, 72, 96);
+        drawAnimatedSheetFrame('caveKit', 2, entranceX + 42, shortcut.entrance.y + 35, 112, 76);
+        if (shortcut.used) drawAnimatedSheetFrame('caveKit', 3, shortcut.exitX - state.cameraX - 30, shortcut.exitY - 66, 94, 78);
+      }
+
+      function drawTemple(worldX, worldY) {
+        const x = worldX - state.cameraX;
+        if (x < -260 || x > W + 260) return;
+        ctx.fillStyle = '#645748';
+        ctx.fillRect(x, worldY, 210, 125);
+        ctx.fillStyle = '#83705a';
+        ctx.beginPath(); ctx.moveTo(x - 15, worldY + 6); ctx.lineTo(x + 105, worldY - 42); ctx.lineTo(x + 225, worldY + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#342d28'; ctx.fillRect(x + 62, worldY + 36, 86, 89);
+        ctx.fillStyle = '#d48c43'; ctx.fillRect(x + 77, worldY + 58, 56, 67);
+        ctx.fillStyle = '#a88f6c';
+        for (let i = 0; i < 5; i++) ctx.fillRect(x + 14 + i * 40, worldY + 18, 23, 8);
+        ctx.fillStyle = 'rgba(20, 19, 15, .42)';
+        ctx.fillRect(x + 24, worldY + 83, 32, 42); ctx.fillRect(x + 157, worldY + 83, 32, 42);
+      }
+
+      function drawPlatform(platform) {
+        if (platform.kind === 'bridge') return;
+        const x = platform.x - state.cameraX;
+        if (x + platform.w < -30 || x > W + 30) return;
+        const ground = platform.kind === 'ground';
+        if (isAssetReady('terrainKit')) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, platform.y - 12, platform.w, platform.h + 12);
+          ctx.clip();
+          if (ground) {
+            for (let tileX = x - 4; tileX < x + platform.w; tileX += 156) {
+              drawAtlasRegion('terrainKit', atlasRegions.terrainKit.ground, tileX, platform.y - 10, 160, 112);
+            }
+          } else {
+            drawAtlasRegion('terrainKit', atlasRegions.terrainKit.stone, x - 4, platform.y - 8, platform.w + 8, 74);
+          }
+          ctx.restore();
+          return;
+        }
+        ctx.fillStyle = ground ? '#6b4d35' : '#806047';
+        ctx.fillRect(x, platform.y, platform.w, platform.h);
+        ctx.fillStyle = ground ? '#2f6746' : '#4d754f';
+        ctx.fillRect(x, platform.y, platform.w, ground ? 12 : 7);
+        ctx.fillStyle = 'rgba(34, 28, 20, .26)';
+        for (let stone = x + 16; stone < x + platform.w - 10; stone += 43) {
+          ctx.fillRect(stone, platform.y + 20 + ((stone * 7) % 23), 27, 6);
+        }
+        if (ground) {
+          ctx.strokeStyle = 'rgba(18, 40, 27, .45)'; ctx.lineWidth = 2;
+          for (let grass = x + 12; grass < x + platform.w; grass += 28) {
+            ctx.beginPath(); ctx.moveTo(grass, platform.y + 2); ctx.lineTo(grass + 4, platform.y - 8); ctx.moveTo(grass + 4, platform.y + 2); ctx.lineTo(grass + 11, platform.y - 6); ctx.stroke();
+          }
+        }
+      }
+
+      function drawBridgeStructure(bridge) {
+        const x = bridge.x - state.cameraX;
+        if (x + bridge.w < -170 || x > W + 170) return;
+        const event = bridge.eventKey ? state.events.find(candidate => candidate.key === bridge.eventKey) : null;
+        const wobble = event && event.triggered && !event.collapsed ? Math.sin(state.time * 28) * 3 : 0;
+        if (isAssetReady('bridgeKit')) {
+          drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.leftAnchor, x - 28, bridge.groundY - 112, 112, 112);
+          drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.rightAnchor, x + bridge.w - 84, bridge.groundY - 112, 112, 112);
+          if (event && event.collapsed) drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.broken, x, bridge.y + 8, bridge.w, bridge.h + 22);
+          else drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.span, x, bridge.y + wobble, bridge.w, bridge.h);
+          return;
+        }
+        ctx.strokeStyle = 'rgba(73, 48, 31, .7)'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + 12, bridge.groundY); ctx.lineTo(x + 12, bridge.y + 12);
+        ctx.moveTo(x + bridge.w - 12, bridge.groundY); ctx.lineTo(x + bridge.w - 12, bridge.y + 12);
+        ctx.stroke();
+        ctx.fillStyle = '#765235'; ctx.fillRect(x, bridge.y + bridge.h - 22 + wobble, bridge.w, 18);
+        ctx.strokeStyle = '#b8864b';
+        ctx.beginPath(); ctx.moveTo(x, bridge.y + 16); ctx.quadraticCurveTo(x + bridge.w / 2, bridge.y + 40, x + bridge.w, bridge.y + 16); ctx.stroke();
+      }
+
+      function drawMovingPlatform(platform) {
+        const x = platform.x - state.cameraX;
+        if (x + platform.w < -30 || x > W + 30) return;
+        if (isAssetReady('traversalProps')) {
+          drawAtlasRegion('traversalProps', atlasRegions.traversalProps.log, x - 10, platform.y - 76, platform.w + 20, 116);
+          return;
+        }
+        ctx.strokeStyle = 'rgba(43, 34, 24, .4)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x + 14, platform.y); ctx.lineTo(x + 14, platform.y - 65); ctx.moveTo(x + platform.w - 14, platform.y); ctx.lineTo(x + platform.w - 14, platform.y - 65); ctx.stroke();
+        ctx.fillStyle = '#795534'; ctx.fillRect(x, platform.y, platform.w, platform.h);
+        ctx.fillStyle = '#4f774d'; ctx.fillRect(x, platform.y, platform.w, 7);
+        ctx.strokeStyle = '#a16e43'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, platform.y + 2, platform.w - 4, platform.h - 4);
+      }
+
+      function drawHazard(hazard) {
+        const motion = hazard.type === 'snake' ? Math.sin(state.time * 3.2 + hazard.phase) * 2 : 0;
+        const x = hazard.x - state.cameraX + motion;
+        if (x + hazard.w < -20 || x > W + 20) return;
+        if (hazard.type === 'snake' && isAssetReady('snakeSheet')) {
+          const frame = Math.floor(state.time * 5 + hazard.phase * 2) % animatedSheetRegions.snakeSheet.frames;
+          drawAnimatedSheetFrame('snakeSheet', frame, x - 16, hazard.y - 31, 64, 58);
+          return;
+        }
+        if (isAssetReady('hazardSheet')) {
+          if (hazard.type === 'snake') {
+            drawAtlasRegion('hazardSheet', atlasRegions.hazardSheet.snake, x - 8, hazard.y - 24, 52, 48);
+          } else {
+            const pulse = 1 + Math.sin(state.time * 3 + hazard.phase) * .035;
+            ctx.save();
+            ctx.translate(x + hazard.w / 2, hazard.y + hazard.h);
+            ctx.scale(pulse, pulse);
+            drawAtlasRegion('hazardSheet', atlasRegions.hazardSheet.thorns, -Math.max(78, hazard.w + 18) / 2, -76, Math.max(78, hazard.w + 18), 76);
+            ctx.restore();
+          }
+          return;
+        }
+        if (hazard.type === 'snake') {
+          ctx.strokeStyle = '#bd8f4c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(x, hazard.y + 14); ctx.quadraticCurveTo(x + 8, hazard.y, x + 17, hazard.y + 14); ctx.quadraticCurveTo(x + 24, hazard.y + 27, x + hazard.w, hazard.y + 11); ctx.stroke();
+          ctx.fillStyle = '#5f3127'; ctx.beginPath(); ctx.arc(x + hazard.w - 2, hazard.y + 10, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f2d984'; ctx.fillRect(x + hazard.w + 1, hazard.y + 8, 2, 2);
+        } else {
+          ctx.fillStyle = '#bd6d4e';
+          for (let i = 0; i < hazard.w; i += 14) { ctx.beginPath(); ctx.moveTo(x + i, hazard.y + hazard.h); ctx.lineTo(x + i + 7, hazard.y); ctx.lineTo(x + i + 14, hazard.y + hazard.h); ctx.closePath(); ctx.fill(); }
+        }
+      }
+
+      function drawClimbable(vine) {
+        const x = vine.x - state.cameraX + vine.w / 2;
+        if (x < -30 || x > W + 30) return;
+        if (isAssetReady('traversalProps')) {
+          drawAtlasRegion('traversalProps', atlasRegions.traversalProps.vine, x - 21, vine.y - 10, 42, vine.h + 20);
+          return;
+        }
+        ctx.strokeStyle = '#3b6e3d'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x, vine.y); ctx.quadraticCurveTo(x - 8, vine.y + vine.h * .5, x, vine.y + vine.h); ctx.stroke();
+        ctx.strokeStyle = '#86a858'; ctx.lineWidth = 2;
+        for (let y = vine.y + 12; y < vine.y + vine.h; y += 18) { ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 9, y + 5); ctx.stroke(); }
+      }
+
+      function drawMarker(marker) {
+        if (marker.got) return;
+        const x = marker.x - state.cameraX;
+        if (x < -30 || x > W + 30) return;
+        const bob = Math.sin(state.time * 4 + marker.x) * 4;
+        if (isAssetReady('hazardSheet')) {
+          drawAtlasRegion('hazardSheet', atlasRegions.hazardSheet.marker, x - 16, marker.y + bob - 15, 32, 30);
+          return;
+        }
+        ctx.fillStyle = '#f4ce72'; ctx.strokeStyle = '#9e613d'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, marker.y + bob, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff0b0'; ctx.beginPath(); ctx.arc(x - 3, marker.y - 3 + bob, 3, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function drawRelic(relic) {
+        if (relic.got) return;
+        const x = relic.x - state.cameraX;
+        if (x < -45 || x > W + 45) return;
+        const bob = Math.sin(state.time * 3.2 + relic.x * .02) * 5;
+        const frame = (relic.frame + Math.floor(state.time * .9)) % animatedSheetRegions.relicSheet.frames;
+        if (isAssetReady('relicSheet')) {
+          drawAnimatedSheetFrame('relicSheet', frame, x - 25, relic.y - 34 + bob, 50, 58);
+          return;
+        }
+        ctx.save();
+        ctx.translate(x, relic.y + bob);
+        ctx.rotate(Math.sin(state.time * 2 + relic.x) * .08);
+        ctx.fillStyle = '#d79436'; ctx.strokeStyle = '#5d4831'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(13, 0); ctx.lineTo(0, 17); ctx.lineTo(-13, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f6e4a0'; ctx.fillRect(-3, -8, 6, 16);
+        ctx.restore();
+      }
+
+      function drawPlayer() {
+        const p = state.player;
+        if (!p) return;
+        const x = p.x - state.cameraX;
+        const y = p.y;
+        if (p.invincible > 0 && Math.floor(p.invincible * 15) % 2 === 0) return;
+        if (p.sliding && isAssetReady('movementSheet')) {
+          const frame = p.slideTimer > .24 ? 1 : 2;
+          const spriteWidth = 58;
+          const spriteHeight = 62;
+          const drawX = x + p.w / 2 - spriteWidth / 2;
+          const drawY = y + p.h - spriteHeight + 3;
+          ctx.save();
+          if (p.facing < 0) {
+            ctx.translate(2 * (x + p.w / 2), 0);
+            ctx.scale(-1, 1);
+          }
+          drawAnimatedSheetFrame('movementSheet', frame, drawX, drawY, spriteWidth, spriteHeight);
+          ctx.restore();
+          return;
+        }
+        if (isAssetReady('playerSheet')) {
+          const running = p.onGround && Math.abs(p.vx) > 40 && isAssetReady('runSheet');
+          const frame = p.climbing ? 3 : (p.onGround ? 1 : 2);
+          const spriteHeight = p.climbing ? 88 : (running ? 80 : 80);
+          const spriteWidth = p.climbing ? 34 : (running ? 49 : 43);
+          const drawX = x + p.w / 2 - spriteWidth / 2;
+          const drawY = y + p.h - spriteHeight + 3;
+          ctx.save();
+          if (p.facing < 0) {
+            ctx.translate(2 * (x + p.w / 2), 0);
+            ctx.scale(-1, 1);
+          }
+          if (running) {
+            const runFrame = Math.floor(state.time * 10) % animatedSheetRegions.runSheet.frames;
+            drawAnimatedSheetFrame('runSheet', runFrame, drawX, drawY, spriteWidth, spriteHeight);
+          } else {
+            drawAtlasRegion('playerSheet', atlasRegions.playerSheet[frame], drawX, drawY, spriteWidth, spriteHeight);
+          }
+          ctx.restore();
+          return;
+        }
+        ctx.save();
+        ctx.translate(x + p.w / 2, y + p.h / 2);
+        ctx.scale(p.facing, 1);
+        const stride = p.onGround ? Math.sin(state.time * 12) * 3 : 0;
+        ctx.fillStyle = '#2d2926'; ctx.fillRect(-10, 8 + stride, 8, 18); ctx.fillRect(2, 8 - stride, 8, 18);
+        ctx.fillStyle = '#a16b43'; ctx.fillRect(-12, 23 + stride, 12, 5); ctx.fillRect(0, 23 - stride, 12, 5);
+        ctx.fillStyle = '#7d4d35'; ctx.fillRect(-12, -6, 24, 22);
+        ctx.fillStyle = '#d29a65'; ctx.beginPath(); ctx.arc(0, -14, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#b95e43'; ctx.fillRect(-12, -19, 24, 5); ctx.fillRect(6, -14, 9, 3);
+        ctx.fillStyle = '#d6b271'; ctx.fillRect(-16, -2, 6, 16);
+        ctx.fillStyle = '#cf7a51'; ctx.fillRect(10, -1, 7, 15);
+        ctx.fillStyle = '#5b4534'; ctx.fillRect(-17, -3, 6, 24);
+        ctx.restore();
+      }
+
+      function drawGoal() {
+        const x = state.goal.x - state.cameraX;
+        if (imageAssets.templeGate.complete && imageAssets.templeGate.naturalWidth) {
+          ctx.drawImage(imageAssets.templeGate, x - 52, state.goal.y - 66, 196, 196);
+        } else {
+          ctx.fillStyle = '#645748'; ctx.fillRect(x, state.goal.y, state.goal.w, state.goal.h);
+          ctx.fillStyle = '#a78b66'; ctx.fillRect(x - 8, state.goal.y - 8, state.goal.w + 16, 12);
+          ctx.fillStyle = '#2e2723'; ctx.fillRect(x + 20, state.goal.y + 34, 52, 88);
+          ctx.fillStyle = '#e1a053'; ctx.fillRect(x + 34, state.goal.y + 73, 10, 10);
+          ctx.fillStyle = '#80684c'; ctx.fillRect(x + 10, state.goal.y + 14, 20, 8); ctx.fillRect(x + 62, state.goal.y + 14, 20, 8);
+        }
+        if (state.relicsCollected < state.relics.length) {
+          const pulse = 1 + Math.sin(state.time * 4) * .08;
+          ctx.save();
+          ctx.translate(x + state.goal.w / 2, state.goal.y + 73);
+          ctx.scale(pulse, pulse);
+          ctx.fillStyle = 'rgba(202, 82, 54, .86)'; ctx.fillRect(-10, -8, 20, 16);
+          ctx.strokeStyle = '#f7d78e'; ctx.lineWidth = 2; ctx.strokeRect(-7, -6, 14, 12);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = 'rgba(247, 211, 116, .2)';
+          ctx.beginPath(); ctx.arc(x + state.goal.w / 2, state.goal.y + 56, 38 + Math.sin(state.time * 3) * 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawParticles() {
+        for (const particle of state.particles) {
+          const x = particle.x - state.cameraX;
+          if (x < -20 || x > W + 20) continue;
+          ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+          ctx.fillStyle = particle.color;
+          ctx.fillRect(x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawHud() {
+        if (state.mode !== 'play') return;
+        const routeName = state.routeData.name.toUpperCase();
+        roundedRect(18, 16, 232, 68, 10, 'rgba(24, 33, 28, .78)');
+        roundedRect(262, 16, 336, 68, 10, 'rgba(24, 33, 28, .66)');
+        roundedRect(610, 16, 332, 68, 10, 'rgba(24, 33, 28, .62)');
+        ctx.fillStyle = '#f4dda1'; ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`ROUTE ${state.route} · ${routeName}`, 34, 36);
+        ctx.fillStyle = '#f4ce72'; ctx.font = '700 18px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length}`, 34, 62);
+        ctx.fillStyle = '#e4b967'; ctx.fillText(`Relics ${state.relicsCollected}/${state.relics.length}`, 142, 62);
+        ctx.fillStyle = '#d8ccb0'; ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`CHECKPOINT · ${state.checkpointName.toUpperCase()}`, 278, 36);
+        ctx.fillStyle = 'rgba(34, 48, 37, .8)'; ctx.fillRect(278, 49, 304, 8);
+        ctx.fillStyle = '#d28b4a'; ctx.fillRect(278, 49, Math.min(304, Math.max(0, (state.player.x / (state.goal.x + 100)) * 304)), 8);
+        ctx.fillStyle = '#d8ccb0'; ctx.fillText(`Time ${state.time.toFixed(1)}s`, 278, 75);
+        ctx.fillStyle = '#d8ccb0'; ctx.fillText(`P pause · M ${state.audioEnabled ? 'sound' : 'muted'} · R resume`, 626, 40);
+        ctx.fillStyle = '#b9c9a4'; ctx.fillText('↓ slide/roll · collect relics to open gate', 626, 65);
+        if (state.notice) {
+          roundedRect(W / 2 - 190, 101, 380, 34, 17, 'rgba(21, 29, 25, .82)');
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f5d98b'; ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(state.notice, W / 2, 123);
+          ctx.textAlign = 'left';
+        }
+      }
+
+      function drawTitle() {
+        ctx.fillStyle = 'rgba(17, 30, 24, .72)'; ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f2d391'; ctx.font = '700 68px Georgia, serif'; ctx.fillText('CANOPY RUN', W / 2, 174);
+        const data = state.routeData || getRouteData();
+        ctx.fillStyle = '#d7c39a'; ctx.font = 'italic 21px Georgia, serif'; ctx.fillText(data.name, W / 2, 211);
+        roundedRect(W / 2 - 138, 260, 276, 64, 12, '#b96f45');
+        ctx.fillStyle = '#fff0c4'; ctx.font = '700 23px Georgia, serif'; ctx.fillText('PRESS ENTER', W / 2, 301);
+        ctx.fillStyle = '#e0d3ad'; ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText('Run  ·  Jump  ·  Climb  ·  Slide  ·  Explore', W / 2, 360);
+        ctx.fillStyle = '#f0d18b'; ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`1  ${route1Data.name}     2  ${route2Data.name}`, W / 2, 393);
+        ctx.fillStyle = '#b9c9a4'; ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Recover the relic fragments, then reach the old gate.', W / 2, 421);
+        const best = state.bestRuns[String(data.id)];
+        if (best) {
+          ctx.fillStyle = '#d6c49f'; ctx.fillText(`Best ${best.time.toFixed(1)}s · ${best.relics}/${data.relics.length} relics · ${best.deaths} deaths`, W / 2, 449);
+        }
+        ctx.textAlign = 'left';
+      }
+
+      function drawEnd(mode) {
+        ctx.fillStyle = 'rgba(16, 26, 21, .76)'; ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = mode === 'win' ? '#f2d391' : '#e2ad74';
+        ctx.font = '700 54px Georgia, serif'; ctx.fillText(mode === 'win' ? 'ROUTE COMPLETE' : 'BACK TO CAMP', W / 2, 200);
+        ctx.fillStyle = '#e3d5b0'; ctx.font = '18px Georgia, serif'; ctx.fillText(state.message, W / 2, 244);
+        ctx.fillStyle = '#f4ce72'; ctx.font = '700 22px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length} · Relics ${state.relicsCollected}/${state.relics.length}`, W / 2, 294);
+        ctx.fillStyle = '#e7d7b0'; ctx.font = '17px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Time ${state.time.toFixed(1)}s · Deaths ${state.deaths}`, W / 2, 330);
+        if (state.bestRun) {
+          ctx.fillStyle = '#c7d0a6'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Best time on Route ${state.route}: ${state.bestRun.time.toFixed(1)}s`, W / 2, 356);
+        }
+        ctx.fillStyle = '#fff0c4'; ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(mode === 'lose' ? 'PRESS R TO RESUME AT CHECKPOINT' : 'PRESS ENTER FOR A NEW RUN', W / 2, 400);
+        ctx.fillStyle = '#d6c49f'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(mode === 'lose' ? 'ENTER starts this route from the beginning' : 'Press 1/2 to choose a route, then ENTER', W / 2, 432);
+        ctx.textAlign = 'left';
+      }
+
+      function drawPauseOverlay() {
+        if (!state.paused) return;
+        ctx.fillStyle = 'rgba(15, 25, 21, .64)'; ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f2d391'; ctx.font = '700 52px Georgia, serif'; ctx.fillText('PAUSED', W / 2, 245);
+        ctx.fillStyle = '#e0d3ad'; ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Press P to continue · M toggles sound', W / 2, 282);
+        ctx.textAlign = 'left';
+      }
+
+      function render() {
+        ctx.save();
+        if (state.cameraShake > 0) {
+          const shake = state.cameraShake * 3;
+          ctx.translate(Math.sin(state.time * 53) * shake, Math.cos(state.time * 47) * shake);
+        }
+        drawBackground();
+        drawFoliage();
+        drawAmbientEvents();
+        for (const waterfall of state.routeData.waterfalls) drawWaterfall(waterfall.x, waterfall.width);
+        drawTemple(state.routeData.temple.x, state.routeData.temple.y);
+        for (const platform of state.platforms) drawPlatform(platform);
+        for (const bridge of state.routeData.bridges) drawBridgeStructure(bridge);
+        for (const platform of state.movingPlatforms) drawMovingPlatform(platform);
+        drawShortcut();
+        for (const vine of state.climbables) drawClimbable(vine);
+        for (const marker of state.markers) drawMarker(marker);
+        for (const relic of state.relics) drawRelic(relic);
+        for (const hazard of state.hazards) drawHazard(hazard);
+        drawGoal(); drawParticles(); drawPlayer();
+        ctx.restore();
+        drawHud();
+        if (state.mode === 'title') drawTitle();
+        if (state.mode === 'win' || state.mode === 'lose') drawEnd(state.mode);
+        drawPauseOverlay();
+      }
+
+      function renderGameToText() {
+        const p = state.player || { x: 86, y: 400, vx: 0, vy: 0, onGround: false, climbing: false, sliding: false, slideTimer: 0 };
+        return JSON.stringify({
+          coordinateSystem: 'world origin is top-left; x increases right, y increases down',
+          mode: state.mode,
+          route: { id: state.route, name: state.routeData ? state.routeData.name : '', worldWidth: state.worldWidth },
+          message: state.message,
+          notice: state.notice,
+          paused: state.paused,
+          audioEnabled: state.audioEnabled,
+          player: { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), onGround: p.onGround, climbing: p.climbing, sliding: p.sliding, slideTimer: Math.round((p.slideTimer || 0) * 100) / 100 },
+          cameraX: Math.round(state.cameraX),
+          markers: { collected: state.score, total: state.markers.length, remainingVisible: state.markers.filter(m => !m.got && m.x >= state.cameraX - 40 && m.x <= state.cameraX + W + 40).map(m => ({ x: Math.round(m.x), y: Math.round(m.y) })) },
+          relics: { collected: state.relicsCollected, total: state.relics.length, remainingVisible: state.relics.filter(relic => !relic.got && relic.x >= state.cameraX - 40 && relic.x <= state.cameraX + W + 40).map(relic => ({ x: Math.round(relic.x), y: Math.round(relic.y) })) },
+          checkpoint: { index: state.checkpointIndex, name: state.checkpointName },
+          runTime: Math.round(state.time * 100) / 100,
+          bestTime: state.bestRun ? state.bestRun.time : null,
+          goal: { x: state.goal.x, distance: Math.max(0, Math.round(state.goal.x - p.x)) },
+          hazardsVisible: state.hazards.filter(h => h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y })),
+          bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
+          shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, open: state.shortcut.open, used: state.shortcut.used } : null,
+          ambientVisible: state.ambientEvents.filter(event => event.x >= state.cameraX - 80 && event.x <= state.cameraX + W + 80).map(event => ({ kind: event.kind, frame: event.frame, x: event.x })),
+          deaths: state.deaths,
+        });
+      }
+
+      window.render_game_to_text = renderGameToText;
+      window.advanceTime = (ms) => {
+        manualStepping = true;
+        const frames = Math.max(1, Math.round(ms / (1000 / 60)));
+        for (let i = 0; i < frames; i++) update(STEP);
+        input.pressed.clear();
+        render();
+      };
+
+      let last = performance.now();
+      let manualStepping = false;
+      function loop(now) {
+        const dt = Math.min(.033, (now - last) / 1000);
+        last = now;
+        if (!manualStepping) {
+          update(dt);
+          input.pressed.clear();
+        }
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      state.bestRuns = readBestRuns();
+      resetGame(1, 0);
+      state.mode = 'title';
+      state.bestRun = state.bestRuns[String(state.route)] || null;
+      resizeCanvas();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

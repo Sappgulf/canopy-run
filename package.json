@@ -1,0 +1,9 @@
+{
+  "name": "canopy-run",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A self-contained canvas jungle platformer.",
+  "scripts": {
+    "test": "./tests/smoke.sh"
+  }
+}
