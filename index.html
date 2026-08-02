@@ -235,8 +235,8 @@
       ];
 
       const baseHazards = [
-        { x: 428, y: 437, w: 62, h: 18, type: 'thorns' },
-        { x: 350, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
+        { x: 450, y: 437, w: 62, h: 18, type: 'thorns' },
+        { x: 310, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
         { x: 1036, y: 437, w: 56, h: 18, type: 'thorns' },
         { x: 1548, y: 422, w: 62, h: 18, type: 'thorns' },
         { x: 2150, y: 437, w: 70, h: 18, type: 'thorns' },
@@ -297,12 +297,13 @@
           { x: 4238, y: 342, w: 190, h: 88, groundY: 455 },
         ],
         foliage: [
-          { x: 154, groundY: 455, frame: 0, w: 112, h: 164 },
-          { x: 1070, groundY: 455, frame: 1, w: 92, h: 142 },
-          { x: 1815, groundY: 455, frame: 2, w: 126, h: 146 },
-          { x: 2870, groundY: 420, frame: 3, w: 104, h: 176 },
-          { x: 3770, groundY: 440, frame: 0, w: 116, h: 168 },
-          { x: 4300, groundY: 455, frame: 2, w: 120, h: 144 },
+          { x: 154, groundY: 455, frame: 0, w: 112, h: 164, layer: 'back' },
+          { x: 1070, groundY: 455, frame: 1, w: 92, h: 142, layer: 'back' },
+          { x: 1815, groundY: 455, frame: 2, w: 126, h: 146, layer: 'back' },
+          { x: 2870, groundY: 420, frame: 3, w: 104, h: 176, layer: 'back' },
+          { x: 3770, groundY: 440, frame: 0, w: 116, h: 168, layer: 'back' },
+          { x: 720, groundY: 455, frame: 2, w: 92, h: 112, layer: 'front' },
+          { x: 4300, groundY: 455, frame: 2, w: 120, h: 144, layer: 'back' },
         ],
         waterfalls: [
           { x: 465, width: 125 }, { x: 1185, width: 115 },
@@ -385,12 +386,12 @@
           { x: 2080, y: 340, w: 190, h: 90, groundY: 455 },
         ],
         foliage: [
-          { x: 138, groundY: 455, frame: 0, w: 112, h: 164 },
-          { x: 675, groundY: 420, frame: 1, w: 92, h: 142 },
-          { x: 1070, groundY: 455, frame: 2, w: 126, h: 146 },
-          { x: 1660, groundY: 390, frame: 3, w: 104, h: 176 },
-          { x: 2160, groundY: 455, frame: 0, w: 116, h: 168 },
-          { x: 2730, groundY: 455, frame: 2, w: 120, h: 144 },
+          { x: 138, groundY: 455, frame: 0, w: 112, h: 164, layer: 'back' },
+          { x: 675, groundY: 420, frame: 1, w: 92, h: 142, layer: 'back' },
+          { x: 1070, groundY: 455, frame: 2, w: 126, h: 146, layer: 'back' },
+          { x: 1660, groundY: 390, frame: 3, w: 104, h: 176, layer: 'back' },
+          { x: 2160, groundY: 455, frame: 0, w: 116, h: 168, layer: 'back' },
+          { x: 2730, groundY: 455, frame: 2, w: 120, h: 144, layer: 'front' },
         ],
         waterfalls: [
           { x: 390, width: 110 }, { x: 1030, width: 95 },
@@ -1143,11 +1144,13 @@
         ctx.beginPath(); ctx.ellipse(x + width / 2, 454, width * .75, 18, 0, 0, Math.PI * 2); ctx.fill();
       }
 
-      function drawFoliage() {
+      function drawFoliage(layer = 'back') {
         if (!isAssetReady('foliageSet')) return;
         for (const prop of state.routeData.foliage) {
+          if ((prop.layer || 'back') !== layer) continue;
           const x = prop.x - state.cameraX;
           if (x + prop.w < -30 || x > W + 30) continue;
+          drawContactShadow(x + prop.w / 2, prop.groundY + 2, prop.w * .72, layer === 'front' ? .24 : .12);
           drawAtlasRegion('foliageSet', atlasRegions.foliageSet[prop.frame], x, prop.groundY - prop.h, prop.w, prop.h);
         }
       }
@@ -1182,6 +1185,7 @@
         if (!shortcut.entrance || !isAssetReady('caveKit')) return;
         const entranceX = shortcut.entrance.x - state.cameraX - 26;
         if (entranceX + 250 < -40 || entranceX > W + 40) return;
+        drawContactShadow(shortcut.entrance.x - state.cameraX + shortcut.entrance.w / 2, shortcut.entrance.y + shortcut.entrance.h + 3, shortcut.entrance.w * .72, .2);
         drawAnimatedSheetFrame('caveKit', 0, entranceX, shortcut.entrance.y - 8, 150, 116);
         drawAnimatedSheetFrame('caveKit', 1, entranceX + 148, shortcut.entrance.y + 10, 72, 96);
         drawAnimatedSheetFrame('caveKit', 2, entranceX + 42, shortcut.entrance.y + 35, 112, 76);
@@ -1245,6 +1249,8 @@
         const event = bridge.eventKey ? state.events.find(candidate => candidate.key === bridge.eventKey) : null;
         const wobble = event && event.triggered && !event.collapsed ? Math.sin(state.time * 28) * 3 : 0;
         if (isAssetReady('bridgeKit')) {
+          drawContactShadow(x + 56, bridge.groundY + 2, 92, .2);
+          drawContactShadow(x + bridge.w - 56, bridge.groundY + 2, 92, .2);
           drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.leftAnchor, x - 28, bridge.groundY - 112, 112, 112);
           drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.rightAnchor, x + bridge.w - 84, bridge.groundY - 112, 112, 112);
           if (event && event.collapsed) drawAtlasRegion('bridgeKit', atlasRegions.bridgeKit.broken, x, bridge.y + 8, bridge.w, bridge.h + 22);
@@ -1627,13 +1633,14 @@
           ctx.translate(Math.sin(state.time * 53) * shake, Math.cos(state.time * 47) * shake);
         }
         drawBackground();
-        drawFoliage();
+        drawFoliage('back');
         drawAmbientEvents();
         for (const waterfall of state.routeData.waterfalls) drawWaterfall(waterfall.x, waterfall.width);
         drawTemple(state.routeData.temple.x, state.routeData.temple.y);
         for (const platform of state.platforms) drawPlatform(platform);
         for (const bridge of state.routeData.bridges) drawBridgeStructure(bridge);
         for (const platform of state.movingPlatforms) drawMovingPlatform(platform);
+        drawFoliage('front');
         drawShortcut();
         for (const vine of state.climbables) drawClimbable(vine);
         for (const marker of state.markers) drawMarker(marker);
@@ -1676,6 +1683,7 @@
           goal: { x: state.goal.x, distance: Math.max(0, Math.round(state.goal.x - p.x)) },
           hazardsVisible: state.hazards.filter(h => !h.broken && h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y, breakable: Boolean(h.breakable) })),
           supplyCaches: state.hazards.filter(hazard => hazard.type === 'crate').map(hazard => ({ x: hazard.x, broken: Boolean(hazard.broken), distance: Math.round(hazard.x - p.x) })),
+          setDressingVisible: state.routeData.foliage.filter(prop => prop.x + prop.w >= state.cameraX - 40 && prop.x <= state.cameraX + W + 40).map(prop => ({ frame: prop.frame, layer: prop.layer || 'back', x: Math.round(prop.x), groundY: prop.groundY })),
           reactiveHazards: state.reactiveHazards.map(hazard => ({ id: hazard.id, type: hazard.type, state: hazard.state, x: hazard.x, distance: Math.round(hazard.x - p.x), timer: Math.round((hazard.timer || 0) * 100) / 100 })),
           bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
           shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, open: state.shortcut.open, used: state.shortcut.used } : null,

@@ -21,13 +21,15 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Activated the reserved event-kit coconut and falling-branch frames as data-driven reactive hazards with warning, falling, and landed phases; falling objects are telegraph-only and landed objects become collidable.
 - Added local speed medals and best-run ghost trails per route; ghost samples are only saved for zero-death runs so checkpoint respawns never create misleading teleports.
 - Added interactive supply caches using the existing crate crop: early tutorial cache plus late pressure cache on each route, slide-only break collision, grounded contact shadow, reward counter, audio/notice cue, and checkpoint-safe solved state.
+- Added a shared encounter-pocket layering contract: route foliage now declares `groundY` plus back/front depth, front rock pockets are rendered before interactive actors, and bridge/cave/foliage all receive support-surface shadows. Spaced the Route 1 tutorial cache/thorn pair to preserve a fair slide → recover → jump rhythm.
 
 ## Next polish candidates
 
 - Add a second optional route branch after the current two-route loop has more playtest data.
 - Tune medal thresholds against more real playtest runs once route timings settle.
 - Add a small discovered-secrets route map after the two-route loop has more playtest data.
-- Add stronger authored set dressing around cache/bridge encounter pockets once the next visual pass is underway.
+- Add a small route-sign/landmark layer to make future optional branches discoverable.
+- Add optional route-branch props using the same `groundY`/`layer` contract instead of bespoke draw-order code.
 
 ## Validation notes
 
@@ -55,3 +57,5 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Reactive hazard acceptance passed: both routes reached coconut/branch `landed` states and still won with 3/3 relics and no browser errors; warning/falling/landed phases are exposed through `render_game_to_text`.
 - Replay acceptance passed: a legacy best record normalized to a gold medal, activated a three-sample ghost, rendered the HUD pace label, and produced no browser errors.
 - Supply-cache acceptance passed on both routes: Route 1 broke its early cache during a grounded slide; Route 2 completed jump → ledge landing → slide into its corrected landing-pocket cache. Both incremented `supplies` from `0/2` to `1/2`, cleared the lane in screenshots, and produced no browser errors.
+- Encounter-pocket acceptance passed: the smoke screenshot shows the Route 1 bridge → bank → front-rock seam with the marker still readable; `setDressingVisible` reports both back and front layers and the browser reported no errors.
+- Focused depth pass passed: Route 1 reached the bridge-rock seam in play after slide → jump, and Route 2 reached the raised cave pocket with the cave, torch, sign, ledge, and bridge layers readable; both browser checks reported no errors.
