@@ -311,10 +311,12 @@
         landmarks: [
           { id: 'r1-stone-ledges', x: 850, groundY: 455, label: 'STONE LEDGES', hint: '↑ high trail', direction: 'HIGH TRAIL', layer: 'front' },
           { id: 'r1-root-garden', x: 1830, groundY: 455, label: 'ROOT GARDEN', hint: 'keep momentum', direction: 'ROOT GARDEN', layer: 'front' },
+          { id: 'r1-shrine-cut', x: 2600, groundY: 420, label: 'SHRINE CUT', hint: '↓ hidden trail', direction: 'SHORTCUT', layer: 'front', secretId: 'r1-shrine-cut' },
           { id: 'r1-temple-approach', x: 3870, groundY: 440, label: 'TEMPLE', hint: '3 relics unlock the gate', direction: 'TEMPLE', layer: 'front' },
         ],
         secrets: [
           { id: 'r1-riverhead-cache', x: 310, y: 409, label: 'Riverhead cache', hint: 'Slide through the first supply crate', kind: 'cache', radius: 112 },
+          { id: 'r1-shrine-cut', x: 2700, y: 270, label: 'Sunken Shrine Cut', hint: 'A hidden cave skips the root garden', kind: 'shortcut', radius: 150 },
           { id: 'r1-relic-trail', x: 3990, y: 400, label: 'Relic trail', hint: 'A glyph trail points toward the gate', kind: 'relic', radius: 118 },
         ],
         waterfalls: [
@@ -332,7 +334,15 @@
           { id: 'coconut-fall-1', type: 'coconut', label: 'Coconut drop', x: 1260, triggerX: 980, startY: 156, groundY: 455, warningDuration: .72, fallDuration: .34, hitWidth: 48, hitHeight: 42 },
           { id: 'branch-fall-1', type: 'branch', label: 'Falling branch', x: 3415, triggerX: 3130, startY: 132, groundY: 455, warningDuration: .86, fallDuration: .38, hitWidth: 78, hitHeight: 48 },
         ],
-        shortcut: null,
+        shortcut: {
+          name: 'Sunken Shrine Cut',
+          hint: 'Down at the shrine mouth',
+          secretId: 'r1-shrine-cut',
+          entrance: { x: 2650, y: 206, w: 108, h: 94 },
+          trigger: { x: 2650, y: 206, w: 108, h: 214 },
+          exitX: 3050,
+          exitY: 407,
+        },
         temple: { x: 4840, y: 325 },
         goal: { x: 4980, y: 333, w: 92, h: 122 },
       };

@@ -27,7 +27,7 @@ This document is the source of truth for the current art pack. Runtime asset key
 | `foliageSet` | `assets/foliage-set-dressing.png` | 1254×1254 RGBA | 4 foliage crops | Route-specific back/front dressing; `drawFoliage(layer)` uses `groundY` plus a contact shadow to seat each prop on its bank. |
 | `templeGate` | `assets/temple-gate.png` | 1254×1254 RGBA | Full image | End gate prop; `drawGoal`. |
 | `eventKit` | `assets/jungle-event-kit.png` | 2146×733 RGBA | 6 horizontal panels | Ambient life and motion layer; `drawAmbientEvents`. |
-| `caveKit` | `assets/secret-cave-kit.png` | 1983×793 RGBA | 4 horizontal panels | Secret cave entrance, torch, shortcut sign, and map/relic reveal; `drawShortcut`. |
+| `caveKit` | `assets/secret-cave-kit.png` | 1983×793 RGBA | 4 horizontal panels | Secret cave entrances, torches, shortcut signs, and map/relic reveals on both optional route cuts; `drawShortcut`. |
 
 ## Event and frame map
 
@@ -65,7 +65,7 @@ Route foliage entries carry `groundY` and `layer: 'back' | 'front'`. Back props 
 
 ### Landmarks and the field map
 
-Route data carries non-collidable `landmarks` with `x`, `groundY`, `layer`, a short label, and a directional hint. `drawLandmarks` renders the sign between front dressing and interactive actors, keeping it seated on the same support surface while preserving hazard/player readability. `secrets` use the same world coordinates, discover by proximity or by completing their linked set piece, and persist through `localStorage` under `canopy-run-secrets-v1`. `Tab` opens the paused `drawMapOverlay`, which normalizes landmark, secret, and Mara positions against each route's `worldWidth`. `render_game_to_text` exposes `landmarksVisible` and the `secrets` map state for acceptance checks.
+Route data carries non-collidable `landmarks` with `x`, `groundY`, `layer`, a short label, and a directional hint. `drawLandmarks` renders the sign between front dressing and interactive actors, keeping it seated on the same support surface while preserving hazard/player readability. `secrets` use the same world coordinates, discover by proximity or by completing their linked set piece, and persist through `localStorage` under `canopy-run-secrets-v1`. `Tab` opens the paused `drawMapOverlay`, which normalizes landmark, secret, and Mara positions against each route's `worldWidth`. Route 1's Sunken Shrine Cut and Route 2's Root-Cut Shortcut both use the same `shortcut.secretId` contract: the cave mouth is supported by an existing raised platform, the trigger reaches that platform's top, and the exit lands on the next grounded bank. `render_game_to_text` exposes `landmarksVisible` and the `secrets` map state for acceptance checks.
 
 ## Source and processing inventory
 

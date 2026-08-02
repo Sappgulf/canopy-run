@@ -16,7 +16,7 @@ The smoke script covers the fast regression path. These guided checks cover the 
 | Reactive hazards | 1 and 2 | Coconut/branch cycles through dormant → warning → falling → landed; warning is readable and only the landed object collides. |
 | Replay medals + ghost | 1 and 2 | A finished run reports a time medal; a clean best run stores a translucent ghost trail that appears on the next attempt. |
 | Ambient life | 1 and 2 | Monkey, birds, fireflies, and leaf swirl render in their authored route locations. |
-| Root-Cut Shortcut | 2 | Reach the cave ledge, press Down at the mouth, and verify `shortcut.used: true`, safe exit, particles, and map reveal. |
+| Optional cave cuts | 1 and 2 | Reach the Shrine Cut or Root-Cut mouth, press Down, and verify `shortcut.used: true`, a grounded exit, cave reveal, particles, and the linked map secret. |
 | Bridge set piece | 2 | Cross x≈1575; verify wobble notice, `bridgeEvents[0].triggered`, then broken art and `collapsed: true`. |
 | Checkpoint respawn | 1 and 2 | Die after a checkpoint, press R, and verify spawn name/index and death count. |
 | Relic gate | 1 and 2 | Reaching the temple early shows the locked message; 3/3 relics allows the win state. |
