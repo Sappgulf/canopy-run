@@ -22,13 +22,12 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Added local speed medals and best-run ghost trails per route; ghost samples are only saved for zero-death runs so checkpoint respawns never create misleading teleports.
 - Added interactive supply caches using the existing crate crop: early tutorial cache plus late pressure cache on each route, slide-only break collision, grounded contact shadow, reward counter, audio/notice cue, and checkpoint-safe solved state.
 - Added a shared encounter-pocket layering contract: route foliage now declares `groundY` plus back/front depth, front rock pockets are rendered before interactive actors, and bridge/cave/foliage all receive support-surface shadows. Spaced the Route 1 tutorial cache/thorn pair to preserve a fair slide → recover → jump rhythm.
+- Added route landmarks and a paused field map: data-driven grounded signs at route transitions, persistent proximity/set-piece secret discoveries, `Tab` map overlay with normalized Mara/landmark/secret positions, and text-state reporting for route navigation.
 
 ## Next polish candidates
 
 - Add a second optional route branch after the current two-route loop has more playtest data.
 - Tune medal thresholds against more real playtest runs once route timings settle.
-- Add a small discovered-secrets route map after the two-route loop has more playtest data.
-- Add a small route-sign/landmark layer to make future optional branches discoverable.
 - Add optional route-branch props using the same `groundY`/`layer` contract instead of bespoke draw-order code.
 
 ## Validation notes
@@ -59,3 +58,4 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Supply-cache acceptance passed on both routes: Route 1 broke its early cache during a grounded slide; Route 2 completed jump → ledge landing → slide into its corrected landing-pocket cache. Both incremented `supplies` from `0/2` to `1/2`, cleared the lane in screenshots, and produced no browser errors.
 - Encounter-pocket acceptance passed: the smoke screenshot shows the Route 1 bridge → bank → front-rock seam with the marker still readable; `setDressingVisible` reports both back and front layers and the browser reported no errors.
 - Focused depth pass passed: Route 1 reached the bridge-rock seam in play after slide → jump, and Route 2 reached the raised cave pocket with the cave, torch, sign, ledge, and bridge layers readable; both browser checks reported no errors.
+- Landmark/map acceptance passed: Route 1 charted its early cache, `Tab` froze deterministic time, and the field map screenshot showed Mara, three landmarks, one charted secret, and one unknown lead with no browser errors. Route 2 map boot passed with its crossing, Root-Cut, and Broken Bridge landmarks plus two unknown secret leads; the Root-Cut sign and cave pocket remained readable in the gameplay screenshot.

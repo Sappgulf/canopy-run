@@ -46,7 +46,7 @@
 <body>
   <main class="game-shell">
     <canvas id="game" width="960" height="540" aria-label="Canopy Run jungle adventure game"></canvas>
-    <div class="help">A/D or ←/→ move · W/↑/Space jump · climb vines with ↑/↓ · ↓ slide/roll · P pause · M sound · 1/2 routes · F fullscreen</div>
+  <div class="help">A/D or ←/→ move · W/↑/Space jump · climb vines with ↑/↓ · ↓ slide/roll · Tab map · P pause · M sound · 1/2 routes · F fullscreen</div>
   </main>
   <script>
     (() => {
@@ -176,6 +176,9 @@
         events: [],
         ambientEvents: [],
         shortcut: { name: '', hint: '', entrance: null, exitX: 0, open: false, used: false },
+        landmarks: [],
+        secrets: [],
+        mapOpen: false,
         paused: false,
         audioEnabled: true,
         bestRuns: {},
@@ -305,6 +308,15 @@
           { x: 720, groundY: 455, frame: 2, w: 92, h: 112, layer: 'front' },
           { x: 4300, groundY: 455, frame: 2, w: 120, h: 144, layer: 'back' },
         ],
+        landmarks: [
+          { id: 'r1-stone-ledges', x: 850, groundY: 455, label: 'STONE LEDGES', hint: '↑ high trail', direction: 'HIGH TRAIL', layer: 'front' },
+          { id: 'r1-root-garden', x: 1830, groundY: 455, label: 'ROOT GARDEN', hint: 'keep momentum', direction: 'ROOT GARDEN', layer: 'front' },
+          { id: 'r1-temple-approach', x: 3870, groundY: 440, label: 'TEMPLE', hint: '3 relics unlock the gate', direction: 'TEMPLE', layer: 'front' },
+        ],
+        secrets: [
+          { id: 'r1-riverhead-cache', x: 310, y: 409, label: 'Riverhead cache', hint: 'Slide through the first supply crate', kind: 'cache', radius: 112 },
+          { id: 'r1-relic-trail', x: 3990, y: 400, label: 'Relic trail', hint: 'A glyph trail points toward the gate', kind: 'relic', radius: 118 },
+        ],
         waterfalls: [
           { x: 465, width: 125 }, { x: 1185, width: 115 },
           { x: 2390, width: 118 }, { x: 3650, width: 120 },
@@ -393,6 +405,15 @@
           { x: 2160, groundY: 455, frame: 0, w: 116, h: 168, layer: 'back' },
           { x: 2730, groundY: 455, frame: 2, w: 120, h: 144, layer: 'front' },
         ],
+        landmarks: [
+          { id: 'r2-river-crossing', x: 410, groundY: 455, label: 'RIVER CROSSING', hint: 'ride the moving log', direction: 'CROSSING', layer: 'front' },
+          { id: 'r2-root-cut', x: 770, groundY: 420, label: 'ROOT-CUT', hint: '↓ hidden shortcut', direction: 'SHORTCUT', layer: 'front', secretId: 'r2-root-cut' },
+          { id: 'r2-broken-bridge', x: 2160, groundY: 455, label: 'BROKEN BRIDGE', hint: 'keep right after the collapse', direction: 'BRIDGE', layer: 'front' },
+        ],
+        secrets: [
+          { id: 'r2-root-cut', x: 805, y: 270, label: 'Root-Cut Shortcut', hint: 'A hidden route under the fern shelf', kind: 'shortcut', radius: 126 },
+          { id: 'r2-bridge-cache', x: 2360, y: 409, label: 'Broken-Bridge cache', hint: 'A last supply cache waits beyond the bridge', kind: 'cache', radius: 112 },
+        ],
         waterfalls: [
           { x: 390, width: 110 }, { x: 1030, width: 95 },
           { x: 1618, width: 105 }, { x: 2150, width: 110 },
@@ -420,6 +441,7 @@
         shortcut: {
           name: 'Root-Cut Shortcut',
           hint: 'Down at the cave mouth',
+          secretId: 'r2-root-cut',
           entrance: { x: 805, y: 224, w: 108, h: 94 },
           trigger: { x: 805, y: 224, w: 108, h: 196 },
           exitX: 1128,
@@ -519,6 +541,51 @@
         } : { name: '', hint: '', entrance: null, trigger: null, exitX: 0, exitY: 0, open: false, used: false };
       }
 
+      function readSecretMemory() {
+        try {
+          const saved = JSON.parse(localStorage.getItem('canopy-run-secrets-v1') || '{}');
+          return saved && typeof saved === 'object' ? saved : {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function rememberSecret(route, secretId) {
+        const saved = readSecretMemory();
+        const key = String(route);
+        const ids = new Set(Array.isArray(saved[key]) ? saved[key] : []);
+        ids.add(secretId);
+        saved[key] = Array.from(ids);
+        try { localStorage.setItem('canopy-run-secrets-v1', JSON.stringify(saved)); }
+        catch (_) { /* The map still works for the current run if storage is unavailable. */ }
+      }
+
+      function resetSecrets(data, checkpointIndex = 0) {
+        const saved = readSecretMemory();
+        const remembered = new Set(Array.isArray(saved[String(data.id)]) ? saved[String(data.id)] : []);
+        const checkpoint = data.checkpoints[checkpointIndex] || data.checkpoints[0];
+        state.landmarks = (data.landmarks || []).map(landmark => ({ ...landmark }));
+        state.secrets = (data.secrets || []).map(secret => ({
+          ...secret,
+          discovered: remembered.has(secret.id) || secret.x < checkpoint.x,
+        }));
+      }
+
+      function discoverSecrets() {
+        const p = state.player;
+        if (!p || state.secrets.length === 0) return;
+        for (const secret of state.secrets) {
+          if (secret.discovered) continue;
+          const distance = Math.hypot(p.x + p.w / 2 - secret.x, p.y + p.h / 2 - secret.y);
+          if (distance > (secret.radius || 110)) continue;
+          secret.discovered = true;
+          rememberSecret(state.route, secret.id);
+          showNotice(`Map updated · ${secret.label}`, 2.8);
+          spawnParticles(secret.x, secret.y, '#f4ce72', 12, 1.05);
+          playSound('map');
+        }
+      }
+
       function checkpointStats(data, checkpointIndex) {
         const checkpoint = data.checkpoints[checkpointIndex] || data.checkpoints[0];
         return {
@@ -544,6 +611,7 @@
         state.message = '';
         state.notice = '';
         state.noticeTimer = 0;
+        state.mapOpen = false;
         state.checkpointIndex = checkpointIndex;
         state.checkpointName = checkpoint.name;
         state.relicsCollected = stats.relics;
@@ -566,6 +634,7 @@
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
         state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
         resetSetPieces(data);
+        resetSecrets(data, checkpointIndex);
       }
 
       let audioContext = null;
@@ -598,6 +667,7 @@
           collapse: [120, 55, .35, 'sawtooth', .04],
           crate: [280, 620, .14, 'square', .03],
           cave: [380, 760, .18, 'triangle', .04],
+          map: [520, 820, .16, 'triangle', .03],
           warning: [760, 520, .16, 'square', .025],
           impact: [110, 42, .28, 'sawtooth', .045],
         }[kind];
@@ -628,6 +698,7 @@
         state.message = '';
         state.notice = `Back to ${checkpoint.name}`;
         state.noticeTimer = 2.6;
+        state.mapOpen = false;
         state.score = stats.score;
         state.supplies = stats.supplies;
         state.relicsCollected = stats.relics;
@@ -647,6 +718,7 @@
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
         state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
         resetSetPieces(data);
+        resetSecrets(data, state.checkpointIndex);
         state.cameraX = Math.max(0, Math.min(state.worldWidth - W, checkpoint.spawnX - 190));
         playSound('checkpoint');
       }
@@ -675,9 +747,18 @@
         if (state.audioEnabled) playSound('collect');
       }
 
+      function toggleMap() {
+        if (state.mode !== 'play') return;
+        state.mapOpen = !state.mapOpen;
+        input.held.clear();
+        input.pressed.clear();
+        showNotice(state.mapOpen ? 'Field map open' : 'Back in the canopy', 1.5);
+        playSound('map');
+      }
+
       function handleKeyDown(event) {
         const key = event.key;
-        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'Enter'].includes(key)) event.preventDefault();
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'Enter', 'Tab'].includes(key)) event.preventDefault();
         if (!input.held.has(key)) input.pressed.add(key);
         input.held.add(key);
         if ((key === '1' || key === '2') && state.mode !== 'play') {
@@ -693,6 +774,7 @@
         if (key === 'f' || key === 'F') toggleFullscreen();
         if (key === 'p' || key === 'P') togglePause();
         if (key === 'm' || key === 'M') toggleAudio();
+        if (key === 'Tab') toggleMap();
       }
 
       function handleKeyUp(event) { input.held.delete(event.key); }
@@ -824,6 +906,11 @@
         if (player.sliding) setSliding(player, false);
         shortcut.open = true;
         shortcut.used = true;
+        const shortcutSecret = shortcut.secretId ? state.secrets.find(secret => secret.id === shortcut.secretId) : null;
+        if (shortcutSecret && !shortcutSecret.discovered) {
+          shortcutSecret.discovered = true;
+          rememberSecret(state.route, shortcutSecret.id);
+        }
         player.x = shortcut.exitX;
         player.y = shortcut.exitY;
         player.vx = 150;
@@ -905,7 +992,7 @@
       }
 
       function update(dt) {
-        if (state.paused) return;
+        if (state.paused || state.mapOpen) return;
         if (state.mode !== 'play') {
           updateParticles(dt);
           return;
@@ -1002,6 +1089,7 @@
           }
         }
 
+        discoverSecrets();
         tryShortcut(p, wasOnGround || p.onGround);
 
         for (let i = state.checkpointIndex + 1; i < state.routeData.checkpoints.length; i++) {
@@ -1153,6 +1241,152 @@
           drawContactShadow(x + prop.w / 2, prop.groundY + 2, prop.w * .72, layer === 'front' ? .24 : .12);
           drawAtlasRegion('foliageSet', atlasRegions.foliageSet[prop.frame], x, prop.groundY - prop.h, prop.w, prop.h);
         }
+      }
+
+      function drawLandmark(landmark) {
+        const x = landmark.x - state.cameraX;
+        const baseY = landmark.groundY;
+        if (x < -130 || x > W + 130) return;
+        const isSecretSign = Boolean(landmark.secretId && state.secrets.some(secret => secret.id === landmark.secretId && secret.discovered));
+        const boardWidth = Math.max(112, Math.min(176, landmark.label.length * 8.1 + 30));
+        drawContactShadow(x, baseY + 2, 56, .22);
+        ctx.save();
+        ctx.strokeStyle = '#543b2b';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(x, baseY);
+        ctx.lineTo(x, baseY - 76);
+        ctx.stroke();
+        ctx.strokeStyle = '#bd8350';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 5, baseY - 4);
+        ctx.lineTo(x - 3, baseY - 72);
+        ctx.stroke();
+        roundedRect(x - boardWidth / 2, baseY - 112, boardWidth, 38, 7, isSecretSign ? '#9a5b39' : '#6f4932', '#e3b56d');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe3a0';
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(landmark.label, x, baseY - 95);
+        ctx.fillStyle = isSecretSign ? '#f5d36f' : '#d5c49b';
+        ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(landmark.direction, x, baseY - 82);
+        ctx.fillStyle = '#f0c566';
+        ctx.beginPath();
+        ctx.moveTo(x - 8, baseY - 63);
+        ctx.lineTo(x + 8, baseY - 63);
+        ctx.lineTo(x, baseY - 54);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawLandmarks() {
+        for (const landmark of state.landmarks) {
+          if ((landmark.layer || 'front') !== 'front') continue;
+          drawLandmark(landmark);
+        }
+      }
+
+      function drawMapOverlay() {
+        if (!state.mapOpen || state.mode !== 'play') return;
+        const mapX = 92;
+        const mapY = 184;
+        const mapW = 776;
+        const routeY = 250;
+        const discovered = state.secrets.filter(secret => secret.discovered).length;
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 19, 16, .58)';
+        ctx.fillRect(0, 0, W, H);
+        roundedRect(48, 54, 864, 430, 16, 'rgba(28, 39, 32, .96)', '#a87341');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f2d391';
+        ctx.font = '700 34px Georgia, serif';
+        ctx.fillText('FIELD MAP', W / 2, 102);
+        ctx.fillStyle = '#c7c4a2';
+        ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(`${state.routeData.name}  ·  ${discovered}/${state.secrets.length} secrets charted  ·  TAB close`, W / 2, 129);
+
+        ctx.strokeStyle = '#5a7858';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mapX, routeY);
+        ctx.lineTo(mapX + mapW, routeY);
+        ctx.stroke();
+        ctx.strokeStyle = '#d8b26a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(mapX, routeY);
+        ctx.lineTo(mapX + mapW, routeY);
+        ctx.stroke();
+
+        for (const landmark of state.landmarks) {
+          const x = mapX + (landmark.x / state.worldWidth) * mapW;
+          ctx.strokeStyle = '#e3b56d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, routeY - 14);
+          ctx.lineTo(x, routeY + 14);
+          ctx.stroke();
+          ctx.fillStyle = '#e6d7ae';
+          ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.save();
+          ctx.translate(x, routeY - 24);
+          ctx.rotate(-.12);
+          ctx.fillText(landmark.label, 0, 0);
+          ctx.restore();
+        }
+
+        for (const secret of state.secrets) {
+          const x = mapX + (secret.x / state.worldWidth) * mapW;
+          ctx.fillStyle = secret.discovered ? '#f4ce72' : '#314a3b';
+          ctx.strokeStyle = secret.discovered ? '#fff0b0' : '#809579';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x, routeY, secret.discovered ? 9 : 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = secret.discovered ? '#ffe9a7' : '#b9c9a4';
+          ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillText(secret.discovered ? '◆' : '?', x, routeY + 4);
+        }
+
+        const playerX = mapX + (state.player.x / state.worldWidth) * mapW;
+        ctx.fillStyle = '#d66b4f';
+        ctx.beginPath();
+        ctx.moveTo(playerX, routeY - 30);
+        ctx.lineTo(playerX - 7, routeY - 18);
+        ctx.lineTo(playerX + 7, routeY - 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f2d391';
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText('MARA', playerX, routeY - 38);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f4ce72';
+        ctx.font = '700 15px Georgia, serif';
+        ctx.fillText('DISCOVERIES', 92, 322);
+        ctx.fillStyle = '#d7d0ae';
+        ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
+        state.secrets.forEach((secret, index) => {
+          const y = 350 + index * 34;
+          ctx.fillStyle = secret.discovered ? '#f4ce72' : '#809579';
+          ctx.fillText(secret.discovered ? '◆' : '?', 96, y);
+          ctx.fillStyle = secret.discovered ? '#f5e2b0' : '#aebba0';
+          ctx.fillText(secret.discovered ? secret.label : 'Uncharted jungle lead', 118, y);
+          if (secret.discovered) {
+            ctx.fillStyle = '#9eb08f';
+            ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillText(secret.hint, 118, y + 16);
+            ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
+          }
+        });
+        ctx.fillStyle = '#879d8a';
+        ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText('◆ charted secret   ? unknown lead   red arrow = Mara', 92, 452);
+        ctx.restore();
       }
 
       function drawAmbientEvents() {
@@ -1583,7 +1817,7 @@
         roundedRect(W / 2 - 138, 260, 276, 64, 12, '#b96f45');
         ctx.fillStyle = '#fff0c4'; ctx.font = '700 23px Georgia, serif'; ctx.fillText('PRESS ENTER', W / 2, 301);
         ctx.fillStyle = '#e0d3ad'; ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText('Run  ·  Jump  ·  Climb  ·  Slide  ·  Explore', W / 2, 360);
+        ctx.fillText('Run  ·  Jump  ·  Climb  ·  Slide  ·  Explore  ·  Tab map', W / 2, 360);
         ctx.fillStyle = '#f0d18b'; ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`1  ${route1Data.name}     2  ${route2Data.name}`, W / 2, 393);
         ctx.fillStyle = '#b9c9a4'; ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Recover the relic fragments, then reach the old gate.', W / 2, 421);
         const best = state.bestRun || state.bestRuns[String(data.id)];
@@ -1641,6 +1875,7 @@
         for (const bridge of state.routeData.bridges) drawBridgeStructure(bridge);
         for (const platform of state.movingPlatforms) drawMovingPlatform(platform);
         drawFoliage('front');
+        drawLandmarks();
         drawShortcut();
         for (const vine of state.climbables) drawClimbable(vine);
         for (const marker of state.markers) drawMarker(marker);
@@ -1650,6 +1885,7 @@
         drawGoal(); drawParticles(); drawGhostPlayer(); drawPlayer();
         ctx.restore();
         drawHud();
+        drawMapOverlay();
         if (state.mode === 'title') drawTitle();
         if (state.mode === 'win' || state.mode === 'lose') drawEnd(state.mode);
         drawPauseOverlay();
@@ -1684,9 +1920,11 @@
           hazardsVisible: state.hazards.filter(h => !h.broken && h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y, breakable: Boolean(h.breakable) })),
           supplyCaches: state.hazards.filter(hazard => hazard.type === 'crate').map(hazard => ({ x: hazard.x, broken: Boolean(hazard.broken), distance: Math.round(hazard.x - p.x) })),
           setDressingVisible: state.routeData.foliage.filter(prop => prop.x + prop.w >= state.cameraX - 40 && prop.x <= state.cameraX + W + 40).map(prop => ({ frame: prop.frame, layer: prop.layer || 'back', x: Math.round(prop.x), groundY: prop.groundY })),
+          landmarksVisible: state.landmarks.filter(landmark => landmark.x >= state.cameraX - 80 && landmark.x <= state.cameraX + W + 80).map(landmark => ({ id: landmark.id, label: landmark.label, x: Math.round(landmark.x), groundY: landmark.groundY, secretId: landmark.secretId || null })),
+          secrets: { discovered: state.secrets.filter(secret => secret.discovered).length, total: state.secrets.length, mapOpen: state.mapOpen, visible: state.secrets.filter(secret => secret.x >= state.cameraX - 120 && secret.x <= state.cameraX + W + 120).map(secret => ({ id: secret.id, discovered: secret.discovered, label: secret.label, distance: Math.round(secret.x - p.x) })) },
           reactiveHazards: state.reactiveHazards.map(hazard => ({ id: hazard.id, type: hazard.type, state: hazard.state, x: hazard.x, distance: Math.round(hazard.x - p.x), timer: Math.round((hazard.timer || 0) * 100) / 100 })),
           bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
-          shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, open: state.shortcut.open, used: state.shortcut.used } : null,
+          shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, secretId: state.shortcut.secretId || null, open: state.shortcut.open, used: state.shortcut.used } : null,
           ambientVisible: state.ambientEvents.filter(event => event.x >= state.cameraX - 80 && event.x <= state.cameraX + W + 80).map(event => ({ kind: event.kind, frame: event.frame, x: event.x })),
           deaths: state.deaths,
         });

@@ -16,6 +16,7 @@ Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so 
 - `W/↑/Space`: jump
 - `↑/↓` near a vine: climb
 - `↓` while grounded: slide/roll
+- `Tab`: open the paused field map; nearby secrets and used shortcuts are charted there
 - `P`: pause
 - `M`: mute or enable sound
 - `R`: resume from the latest checkpoint after a loss
@@ -23,7 +24,7 @@ Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so 
 - `1` / `2`: choose a route on the title/end screen
 - `F`: fullscreen
 
-Route 2 includes a discoverable Root-Cut Shortcut at the cave mouth. Press `↓` while standing at the cave entrance.
+Route 2 includes a discoverable Root-Cut Shortcut at the cave mouth. Press `↓` while standing at the cave entrance; once found, it appears on the `Tab` field map alongside route landmarks.
 
 ## Test
 

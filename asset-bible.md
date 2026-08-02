@@ -63,6 +63,10 @@ The span is drawn between two anchor crops. Route data supplies `groundY`, so an
 
 Route foliage entries carry `groundY` and `layer: 'back' | 'front'`. Back props render before terrain; front props render after terrain/bridges but before markers, hazards, and Mara, so they add depth without hiding gameplay-critical silhouettes. Bridge anchors, cave mouths, caches, and foliage all use the same contact-shadow convention at their support surface. The first Route 1 bridge demonstrates the intended seam: bridge deck → bank start → front rock pocket → ledge/marker.
 
+### Landmarks and the field map
+
+Route data carries non-collidable `landmarks` with `x`, `groundY`, `layer`, a short label, and a directional hint. `drawLandmarks` renders the sign between front dressing and interactive actors, keeping it seated on the same support surface while preserving hazard/player readability. `secrets` use the same world coordinates, discover by proximity or by completing their linked set piece, and persist through `localStorage` under `canopy-run-secrets-v1`. `Tab` opens the paused `drawMapOverlay`, which normalizes landmark, secret, and Mara positions against each route's `worldWidth`. `render_game_to_text` exposes `landmarksVisible` and the `secrets` map state for acceptance checks.
+
 ## Source and processing inventory
 
 | File group | Role |
@@ -90,4 +94,5 @@ When adding an asset or route prop:
 2. Record dimensions, frame count, crop percentages, and the runtime consumer here.
 3. Add the asset key to `assetSources` and a frame/region config before using it in a route.
 4. Give any interactive prop a data key so visual state, collision state, and `render_game_to_text` can agree.
-5. Add a deterministic test state and inspect at least one screenshot; a loaded asset is not enough if its bank, collision, or layer is wrong.
+5. Give route signs and discoverables `groundY`/`layer` or a world coordinate plus a clear reveal condition; do not hide route logic inside drawing code.
+6. Add a deterministic test state and inspect at least one screenshot; a loaded asset is not enough if its bank, collision, or layer is wrong.
