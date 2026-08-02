@@ -10,6 +10,7 @@ The smoke script covers the fast regression path. These guided checks cover the 
 | Jump buffer/coyote | 1 | A jump pressed just before a bank edge still clears the first gap. |
 | Climb | 1 and 2 | Up/down at a vine reports `climbing: true`; jumping away returns to normal movement. |
 | Living hazards | 1 and 2 | Snakes animate through four frames; thorn beds pulse without changing collision size. |
+| Supply caches | 1 and 2 | Reach an early cache, press Down while grounded, verify `player.sliding: true`, `supplies` increments, the cache becomes `broken: true`, and the lane clears visually. |
 | Reactive hazards | 1 and 2 | Coconut/branch cycles through dormant → warning → falling → landed; warning is readable and only the landed object collides. |
 | Replay medals + ghost | 1 and 2 | A finished run reports a time medal; a clean best run stores a translucent ghost trail that appears on the next attempt. |
 | Ambient life | 1 and 2 | Monkey, birds, fireflies, and leaf swirl render in their authored route locations. |

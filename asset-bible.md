@@ -19,7 +19,7 @@ This document is the source of truth for the current art pack. Runtime asset key
 | `runSheet` | `assets/mara-run-cycle.png` | 1983×793 RGBA | 6 horizontal frames; vertical crop 14–86% | Main grounded running silhouette; `drawPlayer` when horizontal speed exceeds 40. |
 | `movementSheet` | `assets/mara-movement-cycle.png` | 384×96 RGBA | 4 normalized frames: stand, slide, roll, rise/run | Slide/roll visual; frames 1–2 are selected from `drawPlayer` while the 32px collision body is active. |
 | `terrainKit` | `assets/terrain-kit.png` | 1254×1254 RGBA | Ground tile and stone ledge crops | Repeating banks and ledges; `drawPlatform`. |
-| `hazardSheet` | `assets/hazards-collectibles.png` | 1254×1254 RGBA | Thorns, static snake fallback, marker | Thorn beds and trail markers; `drawHazard`, `drawMarker`. |
+| `hazardSheet` | `assets/hazards-collectibles.png` | 1254×1254 RGBA | Thorns, static snake fallback, marker, supply crate | Thorn beds, trail markers, and slideable supply caches; `drawHazard`, `drawMarker`. The crate crop is grounded to a bank surface and breaks only while Mara's shortened slide body overlaps it. |
 | `snakeSheet` | `assets/snake-animation.png` | 2172×724 RGBA | 4 horizontal frames; vertical crop 13–83% | Living snake hazard with a breathing/slither cycle; `drawHazard`. |
 | `relicSheet` | `assets/relic-fragments.png` | 1983×793 RGBA | 4 horizontal frames; vertical crop 12–86% | Rotating relic fragments; `drawRelic`. |
 | `traversalProps` | `assets/traversal-props.png` | 1254×1254 RGBA | Vine and log crops | Climbables and moving-log platforms; `drawClimbable`, `drawMovingPlatform`. |
@@ -50,6 +50,10 @@ This document is the source of truth for the current art pack. Runtime asset key
 | 1 | Ancient torch | Paired to the cave mouth to make the entrance readable. |
 | 2 | Root-cut direction sign | Points toward the safe shortcut exit. |
 | 3 | Map fragments/glyph | Appears at the exit after the shortcut has been used. |
+
+### Interactive supply caches
+
+The fourth `hazards-collectibles` panel is the runtime `supplyCrate` crop. Route data places its collision box at `y = groundY - 46`, while the renderer adds a small contact shadow and transparent padding around the crop. Each route has an early tutorial cache and a later pressure cache. Sliding through a cache marks it broken, increments the route cache count, emits a notice/audio cue, and keeps the solved state through checkpoint respawn.
 
 ### `bridgeKit`
 

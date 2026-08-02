@@ -20,12 +20,14 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Added `README.md`, `asset-bible.md`, `package.json`, and a repeatable `tests/smoke.sh`/playtest matrix for the static build.
 - Activated the reserved event-kit coconut and falling-branch frames as data-driven reactive hazards with warning, falling, and landed phases; falling objects are telegraph-only and landed objects become collidable.
 - Added local speed medals and best-run ghost trails per route; ghost samples are only saved for zero-death runs so checkpoint respawns never create misleading teleports.
+- Added interactive supply caches using the existing crate crop: early tutorial cache plus late pressure cache on each route, slide-only break collision, grounded contact shadow, reward counter, audio/notice cue, and checkpoint-safe solved state.
 
 ## Next polish candidates
 
 - Add a second optional route branch after the current two-route loop has more playtest data.
 - Tune medal thresholds against more real playtest runs once route timings settle.
 - Add a small discovered-secrets route map after the two-route loop has more playtest data.
+- Add stronger authored set dressing around cache/bridge encounter pockets once the next visual pass is underway.
 
 ## Validation notes
 
@@ -52,3 +54,4 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Shortcut acceptance passed from the lower bank after the climb-control fix: `shortcut.used: true`, safe exit at x=1128, checkpoint progression, and no game errors.
 - Reactive hazard acceptance passed: both routes reached coconut/branch `landed` states and still won with 3/3 relics and no browser errors; warning/falling/landed phases are exposed through `render_game_to_text`.
 - Replay acceptance passed: a legacy best record normalized to a gold medal, activated a three-sample ghost, rendered the HUD pace label, and produced no browser errors.
+- Supply-cache acceptance passed on both routes: Route 1 broke its early cache during a grounded slide; Route 2 completed jump → ledge landing → slide into its corrected landing-pocket cache. Both incremented `supplies` from `0/2` to `1/2`, cleared the lane in screenshots, and produced no browser errors.

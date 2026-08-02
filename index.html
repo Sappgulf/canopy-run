@@ -107,6 +107,7 @@
           thorns: [14, 474, 300, 277],
           snake: [314, 475, 301, 282],
           marker: [627, 487, 287, 267],
+          supplyCrate: [941, 487, 278, 267],
         },
         traversalProps: {
           vine: [143, 41, 484, 1178],
@@ -163,6 +164,7 @@
         time: 0,
         cameraX: 0,
         score: 0,
+        supplies: 0,
         deaths: 0,
         message: '',
         notice: '',
@@ -234,9 +236,11 @@
 
       const baseHazards = [
         { x: 428, y: 437, w: 62, h: 18, type: 'thorns' },
+        { x: 350, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
         { x: 1036, y: 437, w: 56, h: 18, type: 'thorns' },
         { x: 1548, y: 422, w: 62, h: 18, type: 'thorns' },
         { x: 2150, y: 437, w: 70, h: 18, type: 'thorns' },
+        { x: 2285, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
         { x: 2772, y: 402, w: 60, h: 18, type: 'thorns' },
         { x: 3448, y: 437, w: 64, h: 18, type: 'thorns' },
         { x: 4080, y: 422, w: 62, h: 18, type: 'thorns' },
@@ -343,8 +347,10 @@
         ],
         hazards: [
           { x: 292, y: 437, w: 60, h: 18, type: 'thorns' },
+          { x: 410, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
           { x: 804, y: 402, w: 58, h: 18, type: 'thorns' },
           { x: 1300, y: 437, w: 62, h: 18, type: 'thorns' },
+          { x: 2360, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
           { x: 2540, y: 437, w: 62, h: 18, type: 'thorns' },
           { x: 930, y: 383, w: 32, h: 20, type: 'snake' },
           { x: 1848, y: 350, w: 32, h: 20, type: 'snake' },
@@ -517,6 +523,7 @@
         return {
           score: data.markers.filter(marker => marker.x < checkpoint.x).length,
           relics: data.relics.filter(relic => relic.x < checkpoint.x).length,
+          supplies: data.hazards.filter(hazard => hazard.type === 'crate' && hazard.x < checkpoint.x).length,
         };
       }
 
@@ -531,6 +538,7 @@
         state.time = 0;
         state.cameraX = 0;
         state.score = stats.score;
+        state.supplies = stats.supplies;
         state.deaths = 0;
         state.message = '';
         state.notice = '';
@@ -551,7 +559,7 @@
         state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 0, sliding: false, slideTimer: 0, slideCooldown: 0 };
         state.platforms = buildPlatforms(data);
         state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
-        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8, broken: hazard.type === 'crate' && hazard.x < checkpoint.x }));
         state.reactiveHazards = (data.reactiveHazards || []).map(hazard => ({ ...hazard, state: 'dormant', timer: 0, impactY: hazard.groundY - hazard.hitHeight }));
         state.climbables = data.climbables.map(vine => ({ ...vine }));
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
@@ -587,6 +595,7 @@
           pause: [280, 280, .08, 'sine', .025],
           slide: [220, 120, .12, 'sawtooth', .025],
           collapse: [120, 55, .35, 'sawtooth', .04],
+          crate: [280, 620, .14, 'square', .03],
           cave: [380, 760, .18, 'triangle', .04],
           warning: [760, 520, .16, 'square', .025],
           impact: [110, 42, .28, 'sawtooth', .045],
@@ -619,6 +628,7 @@
         state.notice = `Back to ${checkpoint.name}`;
         state.noticeTimer = 2.6;
         state.score = stats.score;
+        state.supplies = stats.supplies;
         state.relicsCollected = stats.relics;
         state.paused = false;
         state.replay = [];
@@ -630,7 +640,7 @@
         state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 1.5, sliding: false, slideTimer: 0, slideCooldown: 0 };
         state.platforms = buildPlatforms(data);
         state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
-        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8, broken: hazard.type === 'crate' && hazard.x < checkpoint.x }));
         state.reactiveHazards = (data.reactiveHazards || []).map(hazard => ({ ...hazard, state: 'dormant', timer: 0, impactY: hazard.groundY - hazard.hitHeight }));
         state.climbables = data.climbables.map(vine => ({ ...vine }));
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
@@ -1023,7 +1033,17 @@
           }
         }
         for (const hazard of state.hazards) {
-          if (overlap(p, hazard) && p.invincible <= 0) { loseGame(); return; }
+          if (hazard.broken || !overlap(p, hazard)) continue;
+          if (hazard.type === 'crate' && hazard.breakable && p.sliding) {
+            hazard.broken = true;
+            state.supplies += 1;
+            const totalSupplies = state.routeData.hazards.filter(candidate => candidate.type === 'crate').length;
+            showNotice(`Supply cache opened · ${state.supplies}/${totalSupplies}`, 2.2);
+            spawnParticles(hazard.x + hazard.w / 2, hazard.y + hazard.h / 2, '#dca34c', 18, 1.2);
+            playSound('crate');
+            continue;
+          }
+          if (p.invincible <= 0) { loseGame(); return; }
         }
         if (p.y > H + 130) { loseGame(); return; }
         if (overlap(p, state.goal)) { winGame(); return; }
@@ -1148,6 +1168,15 @@
         }
       }
 
+      function drawContactShadow(x, y, width, opacity = .22) {
+        ctx.save();
+        ctx.fillStyle = `rgba(17, 31, 23, ${opacity})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, Math.max(12, width / 2), 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       function drawShortcut() {
         const shortcut = state.shortcut;
         if (!shortcut.entrance || !isAssetReady('caveKit')) return;
@@ -1247,9 +1276,21 @@
       }
 
       function drawHazard(hazard) {
+        if (hazard.broken) return;
         const motion = hazard.type === 'snake' ? Math.sin(state.time * 3.2 + hazard.phase) * 2 : 0;
         const x = hazard.x - state.cameraX + motion;
         if (x + hazard.w < -20 || x > W + 20) return;
+        if (hazard.type === 'crate') {
+          drawContactShadow(x + hazard.w / 2, hazard.y + hazard.h + 2, hazard.w * .84, .28);
+          if (isAssetReady('hazardSheet')) {
+            drawAtlasRegion('hazardSheet', atlasRegions.hazardSheet.supplyCrate, x - 9, hazard.y - 12, hazard.w + 18, hazard.h + 16);
+            return;
+          }
+          ctx.fillStyle = '#8c5a38'; ctx.fillRect(x, hazard.y, hazard.w, hazard.h);
+          ctx.strokeStyle = '#e0a258'; ctx.lineWidth = 3; ctx.strokeRect(x + 3, hazard.y + 3, hazard.w - 6, hazard.h - 6);
+          ctx.beginPath(); ctx.moveTo(x + 5, hazard.y + 7); ctx.lineTo(x + hazard.w - 5, hazard.y + hazard.h - 7); ctx.moveTo(x + hazard.w - 5, hazard.y + 7); ctx.lineTo(x + 5, hazard.y + hazard.h - 7); ctx.stroke();
+          return;
+        }
         if (hazard.type === 'snake' && isAssetReady('snakeSheet')) {
           const frame = Math.floor(state.time * 5 + hazard.phase * 2) % animatedSheetRegions.snakeSheet.frames;
           drawAnimatedSheetFrame('snakeSheet', frame, x - 16, hazard.y - 31, 64, 58);
@@ -1517,7 +1558,8 @@
         ctx.fillStyle = '#d8ccb0'; ctx.fillText(`P pause · M ${state.audioEnabled ? 'sound' : 'muted'} · R resume`, 626, 40);
         const ghostReady = state.bestGhost.length > 0 && state.deaths === 0;
         ctx.fillStyle = ghostReady ? '#f4ce72' : '#b9c9a4';
-        ctx.fillText(ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : '↓ slide/roll · collect relics to open gate', 626, 65);
+        const totalSupplies = state.routeData.hazards.filter(hazard => hazard.type === 'crate').length;
+        ctx.fillText(ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : `↓ slide/roll · caches ${state.supplies}/${totalSupplies}`, 626, 65);
         if (state.notice) {
           roundedRect(W / 2 - 190, 101, 380, 34, 17, 'rgba(21, 29, 25, .82)');
           ctx.textAlign = 'center';
@@ -1553,7 +1595,8 @@
         ctx.fillStyle = mode === 'win' ? '#f2d391' : '#e2ad74';
         ctx.font = '700 54px Georgia, serif'; ctx.fillText(mode === 'win' ? 'ROUTE COMPLETE' : 'BACK TO CAMP', W / 2, 200);
         ctx.fillStyle = '#e3d5b0'; ctx.font = '18px Georgia, serif'; ctx.fillText(state.message, W / 2, 244);
-        ctx.fillStyle = '#f4ce72'; ctx.font = '700 22px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length} · Relics ${state.relicsCollected}/${state.relics.length}`, W / 2, 294);
+        const totalSupplies = state.routeData.hazards.filter(hazard => hazard.type === 'crate').length;
+        ctx.fillStyle = '#f4ce72'; ctx.font = '700 22px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length} · Relics ${state.relicsCollected}/${state.relics.length} · Caches ${state.supplies}/${totalSupplies}`, W / 2, 294);
         ctx.fillStyle = '#e7d7b0'; ctx.font = '17px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Time ${state.time.toFixed(1)}s · Deaths ${state.deaths}`, W / 2, 330);
         if (state.bestRun) {
           ctx.fillStyle = '#c7d0a6'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Best time on Route ${state.route}: ${state.bestRun.time.toFixed(1)}s`, W / 2, 356);
@@ -1619,6 +1662,7 @@
           cameraX: Math.round(state.cameraX),
           markers: { collected: state.score, total: state.markers.length, remainingVisible: state.markers.filter(m => !m.got && m.x >= state.cameraX - 40 && m.x <= state.cameraX + W + 40).map(m => ({ x: Math.round(m.x), y: Math.round(m.y) })) },
           relics: { collected: state.relicsCollected, total: state.relics.length, remainingVisible: state.relics.filter(relic => !relic.got && relic.x >= state.cameraX - 40 && relic.x <= state.cameraX + W + 40).map(relic => ({ x: Math.round(relic.x), y: Math.round(relic.y) })) },
+          supplies: { collected: state.supplies, total: state.routeData.hazards.filter(hazard => hazard.type === 'crate').length },
           checkpoint: { index: state.checkpointIndex, name: state.checkpointName },
           runTime: Math.round(state.time * 100) / 100,
           bestTime: state.bestRun ? state.bestRun.time : null,
@@ -1630,7 +1674,8 @@
             currentSamples: state.replay.length,
           },
           goal: { x: state.goal.x, distance: Math.max(0, Math.round(state.goal.x - p.x)) },
-          hazardsVisible: state.hazards.filter(h => h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y })),
+          hazardsVisible: state.hazards.filter(h => !h.broken && h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y, breakable: Boolean(h.breakable) })),
+          supplyCaches: state.hazards.filter(hazard => hazard.type === 'crate').map(hazard => ({ x: hazard.x, broken: Boolean(hazard.broken), distance: Math.round(hazard.x - p.x) })),
           reactiveHazards: state.reactiveHazards.map(hazard => ({ id: hazard.id, type: hazard.type, state: hazard.state, x: hazard.x, distance: Math.round(hazard.x - p.x), timer: Math.round((hazard.timer || 0) * 100) / 100 })),
           bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
           shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, open: state.shortcut.open, used: state.shortcut.used } : null,
