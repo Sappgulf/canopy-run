@@ -24,11 +24,13 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Added a shared encounter-pocket layering contract: route foliage now declares `groundY` plus back/front depth, front rock pockets are rendered before interactive actors, and bridge/cave/foliage all receive support-surface shadows. Spaced the Route 1 tutorial cache/thorn pair to preserve a fair slide → recover → jump rhythm.
 - Added route landmarks and a paused field map: data-driven grounded signs at route transitions, persistent proximity/set-piece secret discoveries, `Tab` map overlay with normalized Mara/landmark/secret positions, and text-state reporting for route navigation.
 - Added Route 1's optional Sunken Shrine Cut: a raised-bank cave entrance, reusable shortcut trigger/exit, Shrine Cut landmark, persistent map secret, and a shared `shortcut.secretId` contract with Route 2.
+- Added route-specific shortcut rewards: the Sunken Shrine Cut grants a six-second haste blessing that raises run speed, while Root-Cut grants a four-second damage ward; both show HUD/aura feedback and expose deterministic timer state.
 
 ## Next polish candidates
 
 - Tune medal thresholds against more real playtest runs once route timings settle.
 - Add optional route-branch props using the same `groundY`/`layer` contract instead of bespoke draw-order code.
+- Add a third optional branch only after the current haste/ward reward contract has another authored cave or temple payoff to support.
 
 ## Validation notes
 
@@ -60,3 +62,4 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Focused depth pass passed: Route 1 reached the bridge-rock seam in play after slide → jump, and Route 2 reached the raised cave pocket with the cave, torch, sign, ledge, and bridge layers readable; both browser checks reported no errors.
 - Landmark/map acceptance passed: Route 1 charted its early cache, `Tab` froze deterministic time, and the field map screenshot showed Mara, three landmarks, one charted secret, and one unknown lead with no browser errors. Route 2 map boot passed with its crossing, Root-Cut, and Broken Bridge landmarks plus two unknown secret leads; the Root-Cut sign and cave pocket remained readable in the gameplay screenshot.
 - Optional branch acceptance passed through a deterministic Route 1 fixture: the Sunken Shrine cave/torch rendered on a supported pocket, `Down` set `shortcut.used: true`, the exit landed safely, the linked secret became charted, and the paused map showed the Shrine Cut diamond with no browser errors. The live route smoke also reports the new Route 1 shortcut and three-secret map schema.
+- Shortcut reward acceptance passed through deterministic Route 1 and Route 2 fixtures: Shrine blessing raised checked run velocity, its timer froze in the field map and expired cleanly, Rootwind grace blocked an overlapping thorn, and the same thorn became lethal after expiry; screenshots showed the map chart, reward HUD, and player aura with no browser errors.

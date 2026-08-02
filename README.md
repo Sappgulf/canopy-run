@@ -24,7 +24,7 @@ Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so 
 - `1` / `2`: choose a route on the title/end screen
 - `F`: fullscreen
 
-Both routes include an optional cave cut. Route 1 has the Sunken Shrine Cut; Route 2 has the Root-Cut Shortcut. Press `↓` while standing at a cave mouth; once used, it appears on the `Tab` field map alongside route landmarks.
+Both routes include an optional cave cut. Route 1 has the Sunken Shrine Cut, which grants a short Shrine blessing for faster running; Route 2 has the Root-Cut Shortcut, which grants a brief Rootwind damage ward. Press `↓` while standing at a cave mouth; once used, it appears on the `Tab` field map alongside route landmarks.
 
 ## Test
 

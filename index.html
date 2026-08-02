@@ -176,6 +176,8 @@
         events: [],
         ambientEvents: [],
         shortcut: { name: '', hint: '', entrance: null, exitX: 0, open: false, used: false },
+        branchReward: null,
+        branchRewardTimer: 0,
         landmarks: [],
         secrets: [],
         mapOpen: false,
@@ -338,6 +340,7 @@
           name: 'Sunken Shrine Cut',
           hint: 'Down at the shrine mouth',
           secretId: 'r1-shrine-cut',
+          reward: { id: 'shrine-blessing', type: 'haste', label: 'Shrine blessing', detail: '+18% run speed', duration: 6, multiplier: 1.18 },
           entrance: { x: 2650, y: 206, w: 108, h: 94 },
           trigger: { x: 2650, y: 206, w: 108, h: 214 },
           exitX: 3050,
@@ -452,6 +455,7 @@
           name: 'Root-Cut Shortcut',
           hint: 'Down at the cave mouth',
           secretId: 'r2-root-cut',
+          reward: { id: 'rootwind-grace', type: 'grace', label: 'Rootwind grace', detail: 'damage ward', duration: 4 },
           entrance: { x: 805, y: 224, w: 108, h: 94 },
           trigger: { x: 805, y: 224, w: 108, h: 196 },
           exitX: 1128,
@@ -622,6 +626,8 @@
         state.notice = '';
         state.noticeTimer = 0;
         state.mapOpen = false;
+        state.branchReward = null;
+        state.branchRewardTimer = 0;
         state.checkpointIndex = checkpointIndex;
         state.checkpointName = checkpoint.name;
         state.relicsCollected = stats.relics;
@@ -709,6 +715,8 @@
         state.notice = `Back to ${checkpoint.name}`;
         state.noticeTimer = 2.6;
         state.mapOpen = false;
+        state.branchReward = null;
+        state.branchRewardTimer = 0;
         state.score = stats.score;
         state.supplies = stats.supplies;
         state.relicsCollected = stats.relics;
@@ -901,12 +909,22 @@
             }
           }
           const bounds = reactiveHazardBounds(hazard, false);
-          if (bounds && overlap(p, bounds) && p.invincible <= 0) {
+          if (bounds && overlap(p, bounds) && p.invincible <= 0 && !shortcutRewardActive('grace')) {
             loseGame();
             return true;
           }
         }
         return false;
+      }
+
+      function shortcutRewardActive(type = null) {
+        return Boolean(state.branchReward && state.branchRewardTimer > 0 && (!type || state.branchReward.type === type));
+      }
+
+      function activateShortcutReward(shortcut) {
+        if (!shortcut.reward) return;
+        state.branchReward = { ...shortcut.reward };
+        state.branchRewardTimer = Number(shortcut.reward.duration) || 0;
       }
 
       function tryShortcut(player, wasOnGround) {
@@ -921,12 +939,14 @@
           shortcutSecret.discovered = true;
           rememberSecret(state.route, shortcutSecret.id);
         }
+        activateShortcutReward(shortcut);
         player.x = shortcut.exitX;
         player.y = shortcut.exitY;
         player.vx = 150;
         player.vy = 0;
         player.onGround = false;
-        showNotice(`${shortcut.name} opened · shortcut!`, 2.6);
+        const rewardText = shortcut.reward ? ` · ${shortcut.reward.label} (${shortcut.reward.detail})` : ' · shortcut!';
+        showNotice(`${shortcut.name} opened${rewardText}`, 2.8);
         spawnParticles(shortcut.entrance.x + shortcut.entrance.w / 2, shortcut.entrance.y + shortcut.entrance.h / 2, '#dca34c', 18, 1.25);
         spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#dca34c', 18, 1.25);
         state.cameraShake = .25;
@@ -1012,6 +1032,10 @@
         updateSetPieces(dt);
         if (updateReactiveHazards(dt)) return;
         updateParticles(dt);
+        if (state.branchRewardTimer > 0) {
+          state.branchRewardTimer = Math.max(0, state.branchRewardTimer - dt);
+          if (state.branchRewardTimer === 0) state.branchReward = null;
+        }
 
         const p = state.player;
         const wasOnGround = p.onGround;
@@ -1026,6 +1050,7 @@
 
         const axis = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
         const vertical = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
+        const speedMultiplier = shortcutRewardActive('haste') ? (Number(state.branchReward.multiplier) || 1) : 1;
         const climbable = findClimbable();
         p.climbing = Boolean(climbable && vertical !== 0);
         if (!p.climbing && !p.sliding && wasOnGround && wasPressed('slide') && p.slideCooldown <= 0) {
@@ -1033,7 +1058,7 @@
           setSliding(p, true);
           p.slideTimer = .62;
           p.slideCooldown = .72;
-          p.vx = p.facing * Math.max(270, Math.abs(p.vx));
+          p.vx = p.facing * Math.max(270 * speedMultiplier, Math.abs(p.vx));
           playSound('slide');
           spawnParticles(p.x + p.w / 2, p.y + p.h, '#d8c18a', 7, .75);
         }
@@ -1055,13 +1080,14 @@
             spawnParticles(p.x + p.w / 2, p.y + p.h, '#d6be77', 5, .7);
           }
         } else if (p.sliding) {
-          p.vx = p.facing * Math.max(270, Math.abs(p.vx) * .985);
+          p.vx = p.facing * Math.max(270 * speedMultiplier, Math.abs(p.vx) * .985);
           p.vy += GRAVITY * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
         } else {
-          const desired = axis * 235;
-          const blend = Math.min(1, (axis ? 1450 : 1900) * dt / 235);
+          const moveSpeed = 235 * speedMultiplier;
+          const desired = axis * moveSpeed;
+          const blend = Math.min(1, (axis ? 1450 : 1900) * dt / moveSpeed);
           p.vx += (desired - p.vx) * blend;
           if (axis) p.facing = axis;
           p.vy += GRAVITY * dt;
@@ -1142,7 +1168,7 @@
             playSound('crate');
             continue;
           }
-          if (p.invincible <= 0) { loseGame(); return; }
+          if (p.invincible <= 0 && !shortcutRewardActive('grace')) { loseGame(); return; }
         }
         if (p.y > H + 130) { loseGame(); return; }
         if (overlap(p, state.goal)) { winGame(); return; }
@@ -1753,6 +1779,24 @@
         const p = state.player;
         if (!p) return;
         if (p.invincible > 0 && Math.floor(p.invincible * 15) % 2 === 0) return;
+        if (shortcutRewardActive()) {
+          const x = p.x - state.cameraX + p.w / 2;
+          const y = p.y + p.h / 2;
+          const pulse = 1 + Math.sin(state.time * 8) * .08;
+          ctx.save();
+          ctx.globalAlpha = .2;
+          ctx.fillStyle = state.branchReward.type === 'haste' ? '#f4ce72' : '#9ed2ad';
+          ctx.beginPath();
+          ctx.arc(x, y, 28 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = .8;
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x, y, 25 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         drawPlayerSprite(p);
       }
 
@@ -1807,9 +1851,11 @@
         ctx.fillStyle = '#d8ccb0'; ctx.fillText(`Time ${state.time.toFixed(1)}s`, 278, 75);
         ctx.fillStyle = '#d8ccb0'; ctx.fillText(`P pause · M ${state.audioEnabled ? 'sound' : 'muted'} · R resume`, 626, 40);
         const ghostReady = state.bestGhost.length > 0 && state.deaths === 0;
-        ctx.fillStyle = ghostReady ? '#f4ce72' : '#b9c9a4';
+        const rewardReady = shortcutRewardActive();
+        ctx.fillStyle = rewardReady ? (state.branchReward.type === 'haste' ? '#f4ce72' : '#9ed2ad') : (ghostReady ? '#f4ce72' : '#b9c9a4');
         const totalSupplies = state.routeData.hazards.filter(hazard => hazard.type === 'crate').length;
-        ctx.fillText(ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : `↓ slide/roll · caches ${state.supplies}/${totalSupplies}`, 626, 65);
+        const movementHint = rewardReady ? `${state.branchReward.label} · ${state.branchRewardTimer.toFixed(1)}s` : (ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : `↓ slide/roll · caches ${state.supplies}/${totalSupplies}`);
+        ctx.fillText(movementHint, 626, 65);
         if (state.notice) {
           roundedRect(W / 2 - 190, 101, 380, 34, 17, 'rgba(21, 29, 25, .82)');
           ctx.textAlign = 'center';
@@ -1935,6 +1981,7 @@
           reactiveHazards: state.reactiveHazards.map(hazard => ({ id: hazard.id, type: hazard.type, state: hazard.state, x: hazard.x, distance: Math.round(hazard.x - p.x), timer: Math.round((hazard.timer || 0) * 100) / 100 })),
           bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
           shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, secretId: state.shortcut.secretId || null, open: state.shortcut.open, used: state.shortcut.used } : null,
+          shortcutReward: state.branchReward ? { id: state.branchReward.id, type: state.branchReward.type, label: state.branchReward.label, active: shortcutRewardActive(), remaining: Math.round(state.branchRewardTimer * 100) / 100 } : null,
           ambientVisible: state.ambientEvents.filter(event => event.x >= state.cameraX - 80 && event.x <= state.cameraX + W + 80).map(event => ({ kind: event.kind, frame: event.frame, x: event.x })),
           deaths: state.deaths,
         });

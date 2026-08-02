@@ -65,7 +65,14 @@ Route foliage entries carry `groundY` and `layer: 'back' | 'front'`. Back props 
 
 ### Landmarks and the field map
 
-Route data carries non-collidable `landmarks` with `x`, `groundY`, `layer`, a short label, and a directional hint. `drawLandmarks` renders the sign between front dressing and interactive actors, keeping it seated on the same support surface while preserving hazard/player readability. `secrets` use the same world coordinates, discover by proximity or by completing their linked set piece, and persist through `localStorage` under `canopy-run-secrets-v1`. `Tab` opens the paused `drawMapOverlay`, which normalizes landmark, secret, and Mara positions against each route's `worldWidth`. Route 1's Sunken Shrine Cut and Route 2's Root-Cut Shortcut both use the same `shortcut.secretId` contract: the cave mouth is supported by an existing raised platform, the trigger reaches that platform's top, and the exit lands on the next grounded bank. `render_game_to_text` exposes `landmarksVisible` and the `secrets` map state for acceptance checks.
+Route data carries non-collidable `landmarks` with `x`, `groundY`, `layer`, a short label, and a directional hint. `drawLandmarks` renders the sign between front dressing and interactive actors, keeping it seated on the same support surface while preserving hazard/player readability. `secrets` use the same world coordinates, discover by proximity or by completing their linked set piece, and persist through `localStorage` under `canopy-run-secrets-v1`. `Tab` opens the paused `drawMapOverlay`, which normalizes landmark, secret, and Mara positions against each route's `worldWidth`. Route 1's Sunken Shrine Cut and Route 2's Root-Cut Shortcut both use the same `shortcut.secretId` contract: the cave mouth is supported by an existing raised platform, the trigger reaches that platform's top, and the exit lands on the next grounded bank. Optional cuts can also declare a `shortcut.reward` with a type, label, duration, and type-specific tuning: Route 1's `haste` reward raises the movement target, while Route 2's `grace` reward temporarily bypasses hazard damage. `render_game_to_text` exposes `landmarksVisible`, the `secrets` map state, and `shortcutReward` for acceptance checks.
+
+### Shortcut rewards
+
+| Route | Reward data | Gameplay use case |
+| --- | --- | --- |
+| 1 · Sunken Shrine Cut | `type: 'haste'`, `duration: 6`, `multiplier: 1.18` | Converts the optional detour into a momentum burst for the root-garden run. |
+| 2 · Root-Cut Shortcut | `type: 'grace'`, `duration: 4` | Lets the player cross the thorn pocket safely, then restores normal hazard danger. |
 
 ## Source and processing inventory
 
