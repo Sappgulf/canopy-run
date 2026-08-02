@@ -18,11 +18,14 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Added deterministic slide/roll physics with a shorter collision body, explicit climb-vs-jump input priority, optional Root-Cut Shortcut routing, and a living ambient layer of monkeys, birds, fireflies, and leaf swirls.
 - Added a keyed Route 2 rope-bridge collapse event: wobble warning, camera/particle/audio feedback, broken bridge art, and matching collision removal.
 - Added `README.md`, `asset-bible.md`, `package.json`, and a repeatable `tests/smoke.sh`/playtest matrix for the static build.
+- Activated the reserved event-kit coconut and falling-branch frames as data-driven reactive hazards with warning, falling, and landed phases; falling objects are telegraph-only and landed objects become collidable.
+- Added local speed medals and best-run ghost trails per route; ghost samples are only saved for zero-death runs so checkpoint respawns never create misleading teleports.
 
 ## Next polish candidates
 
-- Use the reserved event-kit coconut and falling-branch frames for a future telegraphed micro-event.
 - Add a second optional route branch after the current two-route loop has more playtest data.
+- Tune medal thresholds against more real playtest runs once route timings settle.
+- Add a small discovered-secrets route map after the two-route loop has more playtest data.
 
 ## Validation notes
 
@@ -47,3 +50,5 @@ Original prompt: Keep working on the game: build a simple, fun, original 2D jung
 - Guided Route 1 acceptance passed after the new movement layer with `mode: "win"`, `relics: 3/3`, and no browser errors.
 - Guided Route 2 acceptance passed with `mode: "win"`, `relics: 3/3`, and the bridge event reaching both `triggered: true` and `collapsed: true`; captured screenshots show the warning and collapsed scene.
 - Shortcut acceptance passed from the lower bank after the climb-control fix: `shortcut.used: true`, safe exit at x=1128, checkpoint progression, and no game errors.
+- Reactive hazard acceptance passed: both routes reached coconut/branch `landed` states and still won with 3/3 relics and no browser errors; warning/falling/landed phases are exposed through `render_game_to_text`.
+- Replay acceptance passed: a legacy best record normalized to a gold medal, activated a three-sample ghost, rendered the HUD pace label, and produced no browser errors.

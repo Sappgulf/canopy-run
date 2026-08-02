@@ -178,12 +178,18 @@
         audioEnabled: true,
         bestRuns: {},
         bestRun: null,
+        replay: [],
+        replayStartTime: 0,
+        replayFrame: -1,
+        bestGhost: [],
+        currentMedal: null,
         particles: [],
         cameraShake: 0,
         player: null,
         platforms: [],
         movingPlatforms: [],
         hazards: [],
+        reactiveHazards: [],
         climbables: [],
         markers: [],
         goal: { x: 4980, y: 333, w: 92, h: 122 },
@@ -305,6 +311,10 @@
           { frame: 3, x: 2440, y: 242, w: 76, h: 66, kind: 'fireflies', drift: .4 },
           { frame: 5, x: 3440, y: 174, w: 78, h: 68, kind: 'leaves', drift: 1 },
         ],
+        reactiveHazards: [
+          { id: 'coconut-fall-1', type: 'coconut', label: 'Coconut drop', x: 1260, triggerX: 980, startY: 156, groundY: 455, warningDuration: .72, fallDuration: .34, hitWidth: 48, hitHeight: 42 },
+          { id: 'branch-fall-1', type: 'branch', label: 'Falling branch', x: 3415, triggerX: 3130, startY: 132, groundY: 455, warningDuration: .86, fallDuration: .38, hitWidth: 78, hitHeight: 48 },
+        ],
         shortcut: null,
         temple: { x: 4840, y: 325 },
         goal: { x: 4980, y: 333, w: 92, h: 122 },
@@ -390,6 +400,10 @@
             collapseDelay: 1.1,
           },
         ],
+        reactiveHazards: [
+          { id: 'coconut-fall-2', type: 'coconut', label: 'Coconut drop', x: 1480, triggerX: 1205, startY: 148, groundY: 455, warningDuration: .72, fallDuration: .34, hitWidth: 48, hitHeight: 42 },
+          { id: 'branch-fall-2', type: 'branch', label: 'Falling branch', x: 2555, triggerX: 2265, startY: 128, groundY: 455, warningDuration: .86, fallDuration: .38, hitWidth: 78, hitHeight: 48 },
+        ],
         ambient: [
           { frame: 0, x: 662, y: 348, w: 64, h: 64, kind: 'monkey', drift: .6 },
           { frame: 1, x: 1162, y: 150, w: 100, h: 44, kind: 'birds', drift: 1.2 },
@@ -410,6 +424,34 @@
 
       function getRouteData(route = state.route) { return route === 2 ? route2Data : route1Data; }
 
+      const medalThresholds = {
+        1: { gold: 28, silver: 40, bronze: 58 },
+        2: { gold: 18, silver: 28, bronze: 42 },
+      };
+
+      function medalForTime(route, time) {
+        const thresholds = medalThresholds[route] || medalThresholds[1];
+        if (time <= thresholds.gold) return 'gold';
+        if (time <= thresholds.silver) return 'silver';
+        if (time <= thresholds.bronze) return 'bronze';
+        return null;
+      }
+
+      function medalLabel(medal) { return medal ? medal.toUpperCase() : 'NO MEDAL'; }
+
+      function medalColor(medal) {
+        return medal === 'gold' ? '#f4ce72' : medal === 'silver' ? '#d5dfd0' : '#d58f60';
+      }
+
+      function decorateBestRun(run) {
+        if (!run) return null;
+        return {
+          ...run,
+          medal: run.medal || medalForTime(Number(run.route) || state.route, Number(run.time) || Infinity),
+          ghost: Array.isArray(run.ghost) ? run.ghost : [],
+        };
+      }
+
       function readBestRuns() {
         try { return JSON.parse(localStorage.getItem('canopy-run-best-v2') || '{}'); }
         catch (_) { return {}; }
@@ -422,14 +464,21 @@
           score: state.score,
           relics: state.relicsCollected,
           deaths: state.deaths,
+          medal: medalForTime(state.route, state.time),
+          ghost: state.deaths === 0 ? state.replay.slice() : [],
         };
+        state.currentMedal = run.medal;
         const key = String(state.route);
         const previous = state.bestRuns[key];
         if (!previous || run.time < previous.time) {
           state.bestRuns[key] = run;
-          state.bestRun = run;
+          state.bestRun = decorateBestRun(run);
+          state.bestGhost = state.bestRun.ghost.slice();
           try { localStorage.setItem('canopy-run-best-v2', JSON.stringify(state.bestRuns)); }
           catch (_) { /* Best runs are a convenience, not a requirement. */ }
+        } else {
+          state.bestRun = decorateBestRun(previous);
+          state.bestGhost = state.bestRun.ghost.slice();
         }
       }
 
@@ -490,14 +539,20 @@
         state.checkpointName = checkpoint.name;
         state.relicsCollected = stats.relics;
         state.paused = false;
+        state.replay = [];
+        state.replayStartTime = 0;
+        state.replayFrame = -1;
+        state.currentMedal = null;
         state.particles = [];
         state.cameraShake = 0;
         state.goal = { ...data.goal };
-        state.bestRun = state.bestRuns[String(data.id)] || null;
+        state.bestRun = decorateBestRun(state.bestRuns[String(data.id)] || null);
+        state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
         state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 0, sliding: false, slideTimer: 0, slideCooldown: 0 };
         state.platforms = buildPlatforms(data);
         state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
         state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.reactiveHazards = (data.reactiveHazards || []).map(hazard => ({ ...hazard, state: 'dormant', timer: 0, impactY: hazard.groundY - hazard.hitHeight }));
         state.climbables = data.climbables.map(vine => ({ ...vine }));
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
         state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
@@ -533,6 +588,8 @@
           slide: [220, 120, .12, 'sawtooth', .025],
           collapse: [120, 55, .35, 'sawtooth', .04],
           cave: [380, 760, .18, 'triangle', .04],
+          warning: [760, 520, .16, 'square', .025],
+          impact: [110, 42, .28, 'sawtooth', .045],
         }[kind];
         if (!settings) return;
         const [from, to, duration, type, volume] = settings;
@@ -564,12 +621,17 @@
         state.score = stats.score;
         state.relicsCollected = stats.relics;
         state.paused = false;
+        state.replay = [];
+        state.replayStartTime = state.time;
+        state.replayFrame = -1;
+        state.currentMedal = null;
         state.particles = [];
         state.cameraShake = 0;
         state.player = { x: checkpoint.spawnX, y: checkpoint.spawnY, w: 26, h: 48, vx: 0, vy: 0, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, climbing: false, invincible: 1.5, sliding: false, slideTimer: 0, slideCooldown: 0 };
         state.platforms = buildPlatforms(data);
         state.movingPlatforms = data.movingPlatforms.map(platform => ({ ...platform, x: platform.baseX }));
         state.hazards = data.hazards.map((hazard, index) => ({ ...hazard, phase: index * .8 }));
+        state.reactiveHazards = (data.reactiveHazards || []).map(hazard => ({ ...hazard, state: 'dormant', timer: 0, impactY: hazard.groundY - hazard.hitHeight }));
         state.climbables = data.climbables.map(vine => ({ ...vine }));
         state.markers = data.markers.map(marker => ({ ...marker, got: marker.x < checkpoint.x }));
         state.relics = data.relics.map(relic => ({ ...relic, got: relic.x < checkpoint.x }));
@@ -611,7 +673,8 @@
           const selectedRoute = Number(key);
           resetGame(selectedRoute, 0);
           state.mode = 'title';
-          state.bestRun = state.bestRuns[String(selectedRoute)] || null;
+          state.bestRun = decorateBestRun(state.bestRuns[String(selectedRoute)] || null);
+          state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
           playSound('collect');
         }
         if (key === 'Enter' && state.mode !== 'play') startOrRestart(true);
@@ -697,6 +760,52 @@
         }
       }
 
+      function reactiveHazardBounds(hazard, includeFalling = true) {
+        if (hazard.state !== 'falling' && hazard.state !== 'landed') return null;
+        if (hazard.state === 'falling' && !includeFalling) return null;
+        const progress = hazard.state === 'landed' ? 1 : Math.min(1, hazard.timer / hazard.fallDuration);
+        const eased = progress * progress * (3 - 2 * progress);
+        const y = hazard.startY + (hazard.impactY - hazard.startY) * eased;
+        return { x: hazard.x - hazard.hitWidth / 2, y, w: hazard.hitWidth, h: hazard.hitHeight };
+      }
+
+      function updateReactiveHazards(dt) {
+        const p = state.player;
+        for (const hazard of state.reactiveHazards) {
+          if (hazard.state === 'dormant' && p.x >= hazard.triggerX) {
+            hazard.state = 'warning';
+            hazard.timer = 0;
+            showNotice(`${hazard.label} ahead!`, 1.2);
+            spawnParticles(hazard.x, hazard.startY + 24, '#f2c85e', 10, .8);
+            playSound('warning');
+          } else if (hazard.state === 'warning') {
+            hazard.timer += dt;
+            if (hazard.timer >= hazard.warningDuration) {
+              hazard.state = 'falling';
+              hazard.timer = 0;
+              showNotice(`${hazard.label}!`, .8);
+              playSound('warning');
+            }
+          } else if (hazard.state === 'falling') {
+            hazard.timer += dt;
+            if (hazard.timer >= hazard.fallDuration) {
+              hazard.state = 'landed';
+              hazard.timer = 0;
+              showNotice(`${hazard.label} landed · jump it`, 1.3);
+              spawnParticles(hazard.x, hazard.impactY + hazard.hitHeight, '#a56b45', 16, 1.25);
+              state.cameraShake = .35;
+              playSound('impact');
+            }
+          }
+          const bounds = reactiveHazardBounds(hazard, false);
+          if (bounds && overlap(p, bounds) && p.invincible <= 0) {
+            loseGame();
+            return true;
+          }
+        }
+        return false;
+      }
+
       function tryShortcut(player, wasOnGround) {
         const shortcut = state.shortcut;
         if (!shortcut.entrance || shortcut.used || !wasOnGround || !wasPressed('slide')) return;
@@ -763,6 +872,27 @@
         if (state.noticeTimer <= 0) state.notice = '';
       }
 
+      function recordReplaySample() {
+        if (state.deaths > 0 || !state.player) return;
+        const elapsed = Math.max(0, state.time - state.replayStartTime);
+        const frame = Math.floor(elapsed * 15);
+        if (frame <= state.replayFrame) return;
+        state.replayFrame = frame;
+        const p = state.player;
+        state.replay.push({
+          t: Math.round(elapsed * 1000) / 1000,
+          x: Math.round(p.x * 10) / 10,
+          y: Math.round(p.y * 10) / 10,
+          vx: Math.round(p.vx * 10) / 10,
+          facing: p.facing,
+          onGround: p.onGround,
+          climbing: p.climbing,
+          sliding: p.sliding,
+          slideTimer: Math.round((p.slideTimer || 0) * 100) / 100,
+        });
+        if (state.replay.length > 1200) state.replay.shift();
+      }
+
       function update(dt) {
         if (state.paused) return;
         if (state.mode !== 'play') {
@@ -772,6 +902,7 @@
         state.time += dt;
         updateMovingPlatforms();
         updateSetPieces(dt);
+        if (updateReactiveHazards(dt)) return;
         updateParticles(dt);
 
         const p = state.player;
@@ -897,6 +1028,7 @@
         if (p.y > H + 130) { loseGame(); return; }
         if (overlap(p, state.goal)) { winGame(); return; }
 
+        recordReplaySample();
         const targetCamera = Math.max(0, Math.min(state.worldWidth - W, p.x - 290));
         state.cameraX += (targetCamera - state.cameraX) * Math.min(1, dt * 7);
       }
@@ -1147,6 +1279,54 @@
         }
       }
 
+      function drawReactiveHazard(hazard) {
+        if (hazard.state === 'dormant') return;
+        const x = hazard.x - state.cameraX;
+        if (x < -140 || x > W + 140) return;
+        const frame = hazard.type === 'coconut' ? 2 : 4;
+        const visualWidth = hazard.type === 'coconut' ? 82 : 122;
+        const visualHeight = hazard.type === 'coconut' ? 82 : 112;
+        if (hazard.state === 'warning') {
+          const pulse = .72 + (Math.sin(state.time * 12) + 1) * .1;
+          ctx.save();
+          ctx.globalAlpha = .34;
+          ctx.strokeStyle = '#f1c15d';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 7]);
+          ctx.beginPath();
+          ctx.moveTo(x, hazard.startY + visualHeight * .65);
+          ctx.lineTo(x, hazard.impactY + hazard.hitHeight / 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = pulse;
+          ctx.strokeStyle = '#f1c15d';
+          ctx.beginPath();
+          ctx.arc(x, hazard.impactY + hazard.hitHeight / 2, 18 + pulse * 8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = .9;
+          drawAnimatedSheetFrame('eventKit', frame, x - visualWidth / 2, hazard.startY, visualWidth, visualHeight);
+          ctx.restore();
+          return;
+        }
+        const bounds = reactiveHazardBounds(hazard);
+        if (!bounds) return;
+        ctx.save();
+        if (hazard.state === 'falling') {
+          ctx.globalAlpha = .72;
+          ctx.strokeStyle = 'rgba(244, 211, 139, .7)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 20, hazard.startY + 16);
+          ctx.lineTo(x - 36, bounds.y + 12);
+          ctx.moveTo(x + 23, hazard.startY + 5);
+          ctx.lineTo(x + 36, bounds.y + 16);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        drawAnimatedSheetFrame('eventKit', frame, x - visualWidth / 2, bounds.y - (visualHeight - hazard.hitHeight) / 2, visualWidth, visualHeight);
+        ctx.restore();
+      }
+
       function drawClimbable(vine) {
         const x = vine.x - state.cameraX + vine.w / 2;
         if (x < -30 || x > W + 30) return;
@@ -1192,12 +1372,9 @@
         ctx.restore();
       }
 
-      function drawPlayer() {
-        const p = state.player;
-        if (!p) return;
+      function drawPlayerSprite(p, animationTime = state.time) {
         const x = p.x - state.cameraX;
         const y = p.y;
-        if (p.invincible > 0 && Math.floor(p.invincible * 15) % 2 === 0) return;
         if (p.sliding && isAssetReady('movementSheet')) {
           const frame = p.slideTimer > .24 ? 1 : 2;
           const spriteWidth = 58;
@@ -1226,7 +1403,7 @@
             ctx.scale(-1, 1);
           }
           if (running) {
-            const runFrame = Math.floor(state.time * 10) % animatedSheetRegions.runSheet.frames;
+            const runFrame = Math.floor(animationTime * 10) % animatedSheetRegions.runSheet.frames;
             drawAnimatedSheetFrame('runSheet', runFrame, drawX, drawY, spriteWidth, spriteHeight);
           } else {
             drawAtlasRegion('playerSheet', atlasRegions.playerSheet[frame], drawX, drawY, spriteWidth, spriteHeight);
@@ -1237,7 +1414,7 @@
         ctx.save();
         ctx.translate(x + p.w / 2, y + p.h / 2);
         ctx.scale(p.facing, 1);
-        const stride = p.onGround ? Math.sin(state.time * 12) * 3 : 0;
+        const stride = p.onGround ? Math.sin(animationTime * 12) * 3 : 0;
         ctx.fillStyle = '#2d2926'; ctx.fillRect(-10, 8 + stride, 8, 18); ctx.fillRect(2, 8 - stride, 8, 18);
         ctx.fillStyle = '#a16b43'; ctx.fillRect(-12, 23 + stride, 12, 5); ctx.fillRect(0, 23 - stride, 12, 5);
         ctx.fillStyle = '#7d4d35'; ctx.fillRect(-12, -6, 24, 22);
@@ -1247,6 +1424,45 @@
         ctx.fillStyle = '#cf7a51'; ctx.fillRect(10, -1, 7, 15);
         ctx.fillStyle = '#5b4534'; ctx.fillRect(-17, -3, 6, 24);
         ctx.restore();
+      }
+
+      function replaySampleAt(elapsed) {
+        if (!state.bestGhost.length) return null;
+        const last = state.bestGhost[state.bestGhost.length - 1];
+        if (elapsed > last.t + .75) return null;
+        let low = 0;
+        let high = state.bestGhost.length - 1;
+        let best = 0;
+        while (low <= high) {
+          const middle = Math.floor((low + high) / 2);
+          if (state.bestGhost[middle].t <= elapsed) {
+            best = middle;
+            low = middle + 1;
+          } else {
+            high = middle - 1;
+          }
+        }
+        return state.bestGhost[best];
+      }
+
+      function drawGhostPlayer() {
+        if (state.mode !== 'play' || state.deaths > 0 || !state.bestGhost.length) return;
+        const elapsed = Math.max(0, state.time - state.replayStartTime);
+        const sample = replaySampleAt(elapsed);
+        if (!sample) return;
+        const ghost = { ...state.player, ...sample, w: state.player.w, h: state.player.h };
+        ctx.save();
+        ctx.globalAlpha = .28;
+        ctx.globalCompositeOperation = 'screen';
+        drawPlayerSprite(ghost, sample.t);
+        ctx.restore();
+      }
+
+      function drawPlayer() {
+        const p = state.player;
+        if (!p) return;
+        if (p.invincible > 0 && Math.floor(p.invincible * 15) % 2 === 0) return;
+        drawPlayerSprite(p);
       }
 
       function drawGoal() {
@@ -1299,7 +1515,9 @@
         ctx.fillStyle = '#d28b4a'; ctx.fillRect(278, 49, Math.min(304, Math.max(0, (state.player.x / (state.goal.x + 100)) * 304)), 8);
         ctx.fillStyle = '#d8ccb0'; ctx.fillText(`Time ${state.time.toFixed(1)}s`, 278, 75);
         ctx.fillStyle = '#d8ccb0'; ctx.fillText(`P pause · M ${state.audioEnabled ? 'sound' : 'muted'} · R resume`, 626, 40);
-        ctx.fillStyle = '#b9c9a4'; ctx.fillText('↓ slide/roll · collect relics to open gate', 626, 65);
+        const ghostReady = state.bestGhost.length > 0 && state.deaths === 0;
+        ctx.fillStyle = ghostReady ? '#f4ce72' : '#b9c9a4';
+        ctx.fillText(ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : '↓ slide/roll · collect relics to open gate', 626, 65);
         if (state.notice) {
           roundedRect(W / 2 - 190, 101, 380, 34, 17, 'rgba(21, 29, 25, .82)');
           ctx.textAlign = 'center';
@@ -1320,9 +1538,11 @@
         ctx.fillText('Run  ·  Jump  ·  Climb  ·  Slide  ·  Explore', W / 2, 360);
         ctx.fillStyle = '#f0d18b'; ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`1  ${route1Data.name}     2  ${route2Data.name}`, W / 2, 393);
         ctx.fillStyle = '#b9c9a4'; ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Recover the relic fragments, then reach the old gate.', W / 2, 421);
-        const best = state.bestRuns[String(data.id)];
+        const best = state.bestRun || state.bestRuns[String(data.id)];
         if (best) {
-          ctx.fillStyle = '#d6c49f'; ctx.fillText(`Best ${best.time.toFixed(1)}s · ${best.relics}/${data.relics.length} relics · ${best.deaths} deaths`, W / 2, 449);
+          const medal = best.medal ? ` · ${medalLabel(best.medal)}` : '';
+          const ghost = Array.isArray(best.ghost) && best.ghost.length ? ' · ghost ready' : '';
+          ctx.fillStyle = '#d6c49f'; ctx.fillText(`Best ${best.time.toFixed(1)}s · ${best.relics}/${data.relics.length} relics · ${best.deaths} deaths${medal}${ghost}`, W / 2, 449);
         }
         ctx.textAlign = 'left';
       }
@@ -1338,10 +1558,13 @@
         if (state.bestRun) {
           ctx.fillStyle = '#c7d0a6'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Best time on Route ${state.route}: ${state.bestRun.time.toFixed(1)}s`, W / 2, 356);
         }
+        if (mode === 'win' && state.currentMedal) {
+          ctx.fillStyle = medalColor(state.currentMedal); ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`MEDAL · ${medalLabel(state.currentMedal)}`, W / 2, 382);
+        }
         ctx.fillStyle = '#fff0c4'; ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(mode === 'lose' ? 'PRESS R TO RESUME AT CHECKPOINT' : 'PRESS ENTER FOR A NEW RUN', W / 2, 400);
+        ctx.fillText(mode === 'lose' ? 'PRESS R TO RESUME AT CHECKPOINT' : 'PRESS ENTER FOR A NEW RUN', W / 2, mode === 'win' ? 420 : 400);
         ctx.fillStyle = '#d6c49f'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(mode === 'lose' ? 'ENTER starts this route from the beginning' : 'Press 1/2 to choose a route, then ENTER', W / 2, 432);
+        ctx.fillText(mode === 'lose' ? 'ENTER starts this route from the beginning' : 'Press 1/2 to choose a route, then ENTER', W / 2, mode === 'win' ? 450 : 432);
         ctx.textAlign = 'left';
       }
 
@@ -1373,7 +1596,8 @@
         for (const marker of state.markers) drawMarker(marker);
         for (const relic of state.relics) drawRelic(relic);
         for (const hazard of state.hazards) drawHazard(hazard);
-        drawGoal(); drawParticles(); drawPlayer();
+        for (const hazard of state.reactiveHazards) drawReactiveHazard(hazard);
+        drawGoal(); drawParticles(); drawGhostPlayer(); drawPlayer();
         ctx.restore();
         drawHud();
         if (state.mode === 'title') drawTitle();
@@ -1398,8 +1622,16 @@
           checkpoint: { index: state.checkpointIndex, name: state.checkpointName },
           runTime: Math.round(state.time * 100) / 100,
           bestTime: state.bestRun ? state.bestRun.time : null,
+          bestMedal: state.bestRun ? state.bestRun.medal : null,
+          currentMedal: state.currentMedal,
+          replay: {
+            ghostActive: state.mode === 'play' && state.deaths === 0 && state.bestGhost.length > 0,
+            bestSamples: state.bestGhost.length,
+            currentSamples: state.replay.length,
+          },
           goal: { x: state.goal.x, distance: Math.max(0, Math.round(state.goal.x - p.x)) },
           hazardsVisible: state.hazards.filter(h => h.x >= state.cameraX - 40 && h.x <= state.cameraX + W + 40).map(h => ({ type: h.type, x: h.x, y: h.y })),
+          reactiveHazards: state.reactiveHazards.map(hazard => ({ id: hazard.id, type: hazard.type, state: hazard.state, x: hazard.x, distance: Math.round(hazard.x - p.x), timer: Math.round((hazard.timer || 0) * 100) / 100 })),
           bridgeEvents: state.events.map(event => ({ key: event.key, type: event.type, triggered: event.triggered, collapsed: event.collapsed, timer: Math.round((event.timer || 0) * 100) / 100 })),
           shortcut: state.shortcut.entrance ? { name: state.shortcut.name, hint: state.shortcut.hint, open: state.shortcut.open, used: state.shortcut.used } : null,
           ambientVisible: state.ambientEvents.filter(event => event.x >= state.cameraX - 80 && event.x <= state.cameraX + W + 80).map(event => ({ kind: event.kind, frame: event.frame, x: event.x })),
@@ -1432,7 +1664,8 @@
       state.bestRuns = readBestRuns();
       resetGame(1, 0);
       state.mode = 'title';
-      state.bestRun = state.bestRuns[String(state.route)] || null;
+      state.bestRun = decorateBestRun(state.bestRuns[String(state.route)] || null);
+      state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
       resizeCanvas();
       requestAnimationFrame(loop);
     })();

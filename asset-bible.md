@@ -37,9 +37,9 @@ This document is the source of truth for the current art pack. Runtime asset key
 | ---: | --- | --- |
 | 0 | Curious monkey | One per route near a readable foreground perch. |
 | 1 | Bird flock | High, distant movement layer. |
-| 2 | Coconut/fruit prop | Reserved for a future falling-object micro-event. |
+| 2 | Coconut/fruit prop | Reactive falling hazard on both routes; warning cue, fall, then landed obstacle. |
 | 3 | Firefly cluster | Low-contrast evening sparkle; alpha pulses with `state.time`. |
-| 4 | Falling branch | Reserved for a future telegraphed hazard. |
+| 4 | Falling branch | Reactive falling hazard on both routes; warning cue, fall, then landed obstacle. |
 | 5 | Leaf swirl | Route ambience in open air pockets. |
 
 ### `caveKit`
