@@ -1293,9 +1293,16 @@
 
       function drawBackground() {
         if (imageAssets.backdrop.complete && imageAssets.backdrop.naturalWidth) {
-          const offset = -((state.cameraX * 0.14) % W);
-          ctx.drawImage(imageAssets.backdrop, offset, 0, W, H);
-          ctx.drawImage(imageAssets.backdrop, offset + W, 0, W, H);
+          // Every other copy is mirrored, so the painting meets itself without a seam.
+          const scrolled = state.cameraX * 0.14;
+          const first = Math.floor(scrolled / W);
+          for (let copy = first; copy <= first + 1; copy += 1) {
+            const left = copy * W - scrolled;
+            ctx.save();
+            if (Math.abs(copy) % 2 === 1) { ctx.translate(2 * left + W, 0); ctx.scale(-1, 1); }
+            ctx.drawImage(imageAssets.backdrop, left - .5, 0, W + 1, H);
+            ctx.restore();
+          }
           return;
         }
         const sky = ctx.createLinearGradient(0, 0, 0, H);
