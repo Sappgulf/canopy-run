@@ -91,10 +91,10 @@
 
       const atlasRegions = {
         playerSheet: [
-          [40, 364, 274, 605],
-          [314, 379, 313, 577],
-          [627, 295, 313, 649],
-          [941, 0, 280, 1001],
+          [41, 364, 202, 606],
+          [245, 379, 436, 577],
+          [646, 295, 304, 562],
+          [970, 165, 250, 700],
         ],
         bridgeKit: {
           span: [80, 44, 1090, 330],
@@ -103,24 +103,25 @@
           broken: [254, 855, 760, 385],
         },
         terrainKit: {
-          ground: [26, 541, 288, 215],
-          stone: [313, 555, 294, 196],
+          ground: [28, 541, 288, 215],
+            groundMiddle: [48, 541, 192, 215],
+          stone: [356, 555, 252, 196],
         },
         hazardSheet: {
-          thorns: [14, 474, 300, 277],
-          snake: [314, 475, 301, 282],
-          marker: [627, 487, 287, 267],
-          supplyCrate: [941, 487, 278, 267],
+          thorns: [14, 474, 334, 280],
+          snake: [362, 474, 256, 288],
+          marker: [654, 486, 244, 272],
+          supplyCrate: [930, 478, 300, 296],
         },
         traversalProps: {
-          vine: [143, 41, 484, 1178],
-          log: [627, 391, 552, 491],
+          vine: [142, 40, 220, 1182],
+          log: [510, 390, 672, 494],
         },
         foliageSet: [
-          [29, 425, 285, 415],
-          [314, 378, 313, 460],
-          [627, 431, 313, 411],
-          [941, 378, 278, 473],
+          [29, 425, 382, 416],
+          [400, 378, 278, 462],
+          [630, 560, 332, 284],
+          [982, 378, 240, 474],
         ],
       };
 
@@ -138,12 +139,12 @@
       }
 
       const animatedSheetRegions = {
-        runSheet: { frames: 6, top: .14, height: .72 },
+        runSheet: { frames: 6, top: 171 / 793, height: 474 / 793, sheetWidth: 1983, boxes: [[24, 363], [420, 228], [708, 231], [972, 270], [1284, 354], [1637, 316]], anchors: [232, 545, 836, 1130, 1488, 1808] },
         movementSheet: { frames: 4, top: 0, height: 1 },
-        snakeSheet: { frames: 4, top: .13, height: .7 },
-        relicSheet: { frames: 4, top: .12, height: .74 },
-        eventKit: { frames: 6, top: 0, height: 1 },
-        caveKit: { frames: 4, top: 0, height: 1 },
+        snakeSheet: { frames: 4, top: .13, height: .7, sheetWidth: 2172, boxes: [[92, 336], [574, 310], [964, 628], [1662, 440]] },
+        relicSheet: { frames: 4, top: .12, height: .74, sheetWidth: 1983, boxes: [[148, 250], [565, 313], [988, 409], [1468, 427]] },
+        eventKit: { frames: 6, top: 0, height: 1, sheetWidth: 2146, boxes: [[112, 280], [444, 280], [772, 306], [1132, 304], [1464, 262], [1778, 284]] },
+        caveKit: { frames: 4, top: 0, height: 1, sheetWidth: 1983, boxes: [[20, 564], [636, 302], [1086, 344], [1486, 474]] },
       };
 
       function drawAnimatedSheetFrame(name, frame, dx, dy, dw, dh) {
@@ -154,6 +155,15 @@
         const sourceY = image.naturalHeight * config.top;
         const sourceHeight = image.naturalHeight * config.height;
         const safeFrame = ((frame % config.frames) + config.frames) % config.frames;
+        if (config.boxes) {
+          // Each drawing keeps its own box, centred where its even slice used to sit, at the same scale.
+          const toImage = image.naturalWidth / config.sheetWidth;
+          const [boxX, boxW] = config.boxes[safeFrame];
+          const perUnit = dw / (config.sheetWidth / config.frames);
+          const anchor = config.anchors ? config.anchors[safeFrame] : boxX + boxW / 2;
+          ctx.drawImage(image, boxX * toImage, sourceY, boxW * toImage, sourceHeight, dx + dw / 2 + (boxX - anchor) * perUnit, dy, boxW * perUnit, dh);
+          return true;
+        }
         ctx.drawImage(image, frameWidth * safeFrame, sourceY, frameWidth, sourceHeight, dx, dy, dw, dh);
         return true;
       }
@@ -1343,9 +1353,13 @@
         for (const prop of state.routeData.foliage) {
           if ((prop.layer || 'back') !== layer) continue;
           const x = prop.x - state.cameraX;
-          if (x + prop.w < -30 || x > W + 30) continue;
+          if (x + prop.w < -70 || x > W + 70) continue;
           drawContactShadow(x + prop.w / 2, prop.groundY + 2, prop.w * .72, layer === 'front' ? .24 : .12);
-          drawAtlasRegion('foliageSet', atlasRegions.foliageSet[prop.frame], x, prop.groundY - prop.h, prop.w, prop.h);
+          const region = atlasRegions.foliageSet[prop.frame];
+          const foliageScale = prop.h / [415, 460, 411, 473][prop.frame];
+          const foliageW = region[2] * foliageScale;
+          const foliageH = region[3] * foliageScale;
+          drawAtlasRegion('foliageSet', region, x + (prop.w - foliageW) / 2, prop.groundY - foliageH + 3, foliageW, foliageH);
         }
       }
 
@@ -1558,9 +1572,25 @@
           ctx.rect(x, platform.y - 12, platform.w, platform.h + 12);
           ctx.clip();
           if (ground) {
-            for (let tileX = x - 4; tileX < x + platform.w; tileX += 156) {
-              drawAtlasRegion('terrainKit', atlasRegions.terrainKit.ground, tileX, platform.y - 10, 160, 112);
+            const [gx, gy, , gh] = atlasRegions.terrainKit.ground;
+            const cap = 24;
+            const capPx = 14;
+            const middle = atlasRegions.terrainKit.groundMiddle;
+            const tileW = 107;
+            const right = x + platform.w - capPx + 2;
+            for (let tileX = x + capPx - 2, flip = false; tileX < right; tileX += tileW, flip = !flip) {
+              ctx.save();
+              // Every other tile is mirrored so its edges meet the last one exactly.
+              if (flip) { ctx.translate(2 * tileX + tileW, 0); ctx.scale(-1, 1); }
+              drawAtlasRegion('terrainKit', middle, tileX - .5, platform.y - 10, tileW + 1, 112);
+              ctx.restore();
             }
+            drawAtlasRegion('terrainKit', [gx, gy, cap, gh], x - 1, platform.y - 10, capPx, 112);
+            ctx.save();
+            ctx.translate(2 * (x + platform.w) + 1, 0);
+            ctx.scale(-1, 1);
+            drawAtlasRegion('terrainKit', [gx, gy, cap, gh], x + platform.w, platform.y - 10, capPx, 112);
+            ctx.restore();
           } else {
             drawAtlasRegion('terrainKit', atlasRegions.terrainKit.stone, x - 4, platform.y - 8, platform.w + 8, 74);
           }
@@ -1779,9 +1809,9 @@
         }
         if (isAssetReady('playerSheet')) {
           const running = p.onGround && Math.abs(p.vx) > 40 && isAssetReady('runSheet');
-          const frame = p.climbing ? 3 : (p.onGround ? 1 : 2);
-          const spriteHeight = p.climbing ? 88 : (running ? 80 : 80);
-          const spriteWidth = p.climbing ? 34 : (running ? 49 : 43);
+          const frame = p.climbing ? 3 : (p.onGround ? 0 : 2);
+          const spriteHeight = p.climbing ? 94 : (running ? 79 : (p.onGround ? 82 : 76));
+          const spriteWidth = p.climbing ? 34 : (running ? 55 : (p.onGround ? 27 : 41));
           const drawX = x + p.w / 2 - spriteWidth / 2;
           const drawY = y + p.h - spriteHeight + 3;
           ctx.save();
