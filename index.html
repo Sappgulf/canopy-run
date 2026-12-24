@@ -61,6 +61,9 @@
       const GRAVITY = 1500;
       const JUMP_VELOCITY = -650;
       const JUMP_BUFFER_SECONDS = 0.12;
+      const MAX_HEARTS = 3;
+      const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+      const usesTouch = () => matchMedia('(any-pointer:coarse)').matches;
 
       const imageAssets = {};
       const assetSources = {
@@ -166,6 +169,10 @@
         score: 0,
         supplies: 0,
         deaths: 0,
+        hearts: MAX_HEARTS,
+        heartFlash: 0,
+        safeSpot: null,
+        learned: new Set(),
         message: '',
         notice: '',
         noticeTimer: 0,
@@ -622,6 +629,9 @@
         state.score = stats.score;
         state.supplies = stats.supplies;
         state.deaths = 0;
+        state.hearts = MAX_HEARTS;
+        state.heartFlash = 0;
+        state.safeSpot = null;
         state.message = '';
         state.notice = '';
         state.noticeTimer = 0;
@@ -712,6 +722,9 @@
         const stats = checkpointStats(data, state.checkpointIndex);
         state.mode = 'play';
         state.message = '';
+        state.hearts = MAX_HEARTS;
+        state.heartFlash = 0;
+        state.safeSpot = null;
         state.notice = `Back to ${checkpoint.name}`;
         state.noticeTimer = 2.6;
         state.mapOpen = false;
@@ -776,7 +789,7 @@
 
       function handleKeyDown(event) {
         const key = event.key;
-        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'Enter', 'Tab'].includes(key)) event.preventDefault();
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'n', 'N', 'Enter', 'Tab'].includes(key)) event.preventDefault();
         if (!input.held.has(key)) input.pressed.add(key);
         input.held.add(key);
         if ((key === '1' || key === '2') && state.mode !== 'play') {
@@ -787,7 +800,8 @@
           state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
           playSound('collect');
         }
-        if (key === 'Enter' && state.mode !== 'play') startOrRestart(true);
+        if ((key === 'Enter' || key === ' ') && state.mode !== 'play') { input.pressed.clear(); startOrRestart(); }
+        if ((key === 'n' || key === 'N') && (state.mode === 'lose' || state.mode === 'win')) startOrRestart(true);
         if (key === 'r' || key === 'R') startOrRestart();
         if (key === 'f' || key === 'F') toggleFullscreen();
         if (key === 'p' || key === 'P') togglePause();
@@ -797,7 +811,7 @@
 
       function handleKeyUp(event) { input.held.delete(event.key); }
 
-      canvas.addEventListener('pointerdown', () => { ensureAudio(); startOrRestart(true); });
+      canvas.addEventListener('pointerdown', () => { ensureAudio(); startOrRestart(); });
       window.addEventListener('keydown', handleKeyDown);
       window.addEventListener('keyup', handleKeyUp);
       document.addEventListener('fullscreenchange', resizeCanvas);
@@ -910,8 +924,7 @@
           }
           const bounds = reactiveHazardBounds(hazard, false);
           if (bounds && overlap(p, bounds) && p.invincible <= 0 && !shortcutRewardActive('grace')) {
-            loseGame();
-            return true;
+            if (takeHit(hazard.x, 'The canopy hit back.')) return true;
           }
         }
         return false;
@@ -1125,6 +1138,11 @@
           }
         }
 
+        for (const hazard of state.hazards) {
+          if (!hazard.broken && hazard.type !== 'crate' && p.x > hazard.x + hazard.w && p.x < hazard.x + hazard.w + 60 && p.onGround && p.invincible <= 0) state.learned.add(hazard.type);
+        }
+        if (p.climbing) state.learned.add('vine');
+
         discoverSecrets();
         tryShortcut(p, wasOnGround || p.onGround);
 
@@ -1133,7 +1151,8 @@
           if (p.x >= checkpoint.x) {
             state.checkpointIndex = i;
             state.checkpointName = checkpoint.name;
-            showNotice(`Checkpoint · ${checkpoint.name}`, 2.8);
+            state.hearts = MAX_HEARTS;
+            showNotice(`Checkpoint · ${checkpoint.name} · hearts full`, 2.8);
             spawnParticles(p.x + p.w / 2, p.y + p.h / 2, '#f1ca68', 14, 1.1);
             playSound('checkpoint');
           }
@@ -1161,6 +1180,7 @@
           if (hazard.broken || !overlap(p, hazard)) continue;
           if (hazard.type === 'crate' && hazard.breakable && p.sliding) {
             hazard.broken = true;
+            state.learned.add('crate');
             state.supplies += 1;
             const totalSupplies = state.routeData.hazards.filter(candidate => candidate.type === 'crate').length;
             showNotice(`Supply cache opened · ${state.supplies}/${totalSupplies}`, 2.2);
@@ -1168,9 +1188,39 @@
             playSound('crate');
             continue;
           }
-          if (p.invincible <= 0 && !shortcutRewardActive('grace')) { loseGame(); return; }
+          if (hazard.type === 'crate') {
+            // A crate is furniture: stand on it, or bump it and find out it slides open.
+            if (p.vy >= 0 && previousBottom <= hazard.y + 8) {
+              p.y = hazard.y - p.h;
+              p.vy = 0;
+              p.onGround = true;
+              p.coyote = 0.1;
+            } else {
+              p.x = p.x + p.w / 2 < hazard.x + hazard.w / 2 ? hazard.x - p.w : hazard.x + hazard.w;
+              p.vx = 0;
+            }
+            continue;
+          }
+          if (p.invincible <= 0 && !shortcutRewardActive('grace')) {
+            const why = hazard.type === 'snake' ? 'A snake got the last heart. Jump over the next one.' : 'The thorns got the last heart. Jump over the next patch.';
+            if (takeHit(hazard.x + hazard.w / 2, why)) return;
+          }
         }
-        if (p.y > H + 130) { loseGame(); return; }
+        if (p.y > H + 130) {
+          if (state.hearts <= 1 || !state.safeSpot) { state.hearts = 0; loseGame(); return; }
+          state.hearts -= 1;
+          state.heartFlash = 1;
+          Object.assign(p, { x: state.safeSpot.x, y: state.safeSpot.y, vx: 0, vy: 0, climbing: false, sliding: false, h: 48, slideTimer: 0, invincible: 1.8 });
+          showNotice(state.hearts === 1 ? 'Last heart' : `${state.hearts} hearts left`, 1.8);
+          playSound('hit');
+        }
+        if (p.onGround && p.invincible <= 0 && !p.sliding) {
+          const mid = p.x + p.w / 2;
+          const solid = state.platforms.some(platform => platform.kind === 'ground' && !platform.eventKey && Math.abs(platform.y - p.y - p.h) < 3 && mid > platform.x + 34 && mid < platform.x + platform.w - 34);
+          const clear = state.hazards.every(hazard => hazard.broken || hazard.type === 'crate' || Math.abs(hazard.x + hazard.w / 2 - mid) > hazard.w / 2 + 40);
+          if (solid && clear) state.safeSpot = { x: p.x, y: p.y };
+        }
+        state.heartFlash = Math.max(0, state.heartFlash - dt * 1.6);
         if (overlap(p, state.goal)) { winGame(); return; }
 
         recordReplaySample();
@@ -1178,10 +1228,30 @@
         state.cameraX += (targetCamera - state.cameraX) * Math.min(1, dt * 7);
       }
 
-      function loseGame() {
+      // One mistake costs a heart, not the run. Returns true when it was the last one.
+      function takeHit(fromX, why) {
+        const p = state.player;
+        state.hearts -= 1;
+        state.heartFlash = 1;
+        if (state.hearts <= 0) { state.hearts = 0; loseGame(why); return true; }
+        const away = p.x + p.w / 2 < fromX ? -1 : 1;
+        if (p.sliding) setSliding(p, false);
+        p.vx = away * 250;
+        p.vy = -330;
+        p.onGround = false;
+        p.coyote = 0;
+        p.invincible = 1.5;
+        state.cameraShake = .5;
+        showNotice(state.hearts === 1 ? 'Last heart' : `${state.hearts} hearts left`, 1.6);
+        spawnParticles(p.x + p.w / 2, p.y + p.h / 2, '#d66b4f', 12, 1.2);
+        playSound('hit');
+        return false;
+      }
+
+      function loseGame(why = 'Watch the thorns and keep moving.') {
         state.mode = 'lose';
         state.deaths += 1;
-        state.message = state.player.y > H ? 'The jungle claimed the route.' : 'Watch the thorns and keep moving.';
+        state.message = state.player.y > H ? 'The river took the last heart.' : why;
         showNotice(`Checkpoint ready · ${state.checkpointName}`, 4);
         state.cameraShake = 1;
         spawnParticles(state.player.x + state.player.w / 2, Math.min(H - 15, state.player.y + state.player.h / 2), '#d66b4f', 16, 1.4);
@@ -1284,7 +1354,7 @@
         const baseY = landmark.groundY;
         if (x < -130 || x > W + 130) return;
         const isSecretSign = Boolean(landmark.secretId && state.secrets.some(secret => secret.id === landmark.secretId && secret.discovered));
-        const boardWidth = Math.max(112, Math.min(176, landmark.label.length * 8.1 + 30));
+        const boardWidth = Math.max(112, Math.min(176, landmark.label.length * 9.4 + 30));
         drawContactShadow(x, baseY + 2, 56, .22);
         ctx.save();
         ctx.strokeStyle = '#543b2b';
@@ -1302,11 +1372,11 @@
         roundedRect(x - boardWidth / 2, baseY - 112, boardWidth, 38, 7, isSecretSign ? '#9a5b39' : '#6f4932', '#e3b56d');
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffe3a0';
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(landmark.label, x, baseY - 95);
+        ctx.font = `800 13px ${SANS}`;
+        ctx.fillText(landmark.label, x, baseY - (landmark.direction === landmark.label ? 88 : 96));
         ctx.fillStyle = isSecretSign ? '#f5d36f' : '#d5c49b';
-        ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(landmark.direction, x, baseY - 82);
+        ctx.font = `700 11px ${SANS}`;
+        if (landmark.direction !== landmark.label) ctx.fillText(landmark.direction, x, baseY - 81);
         ctx.fillStyle = '#f0c566';
         ctx.beginPath();
         ctx.moveTo(x - 8, baseY - 63);
@@ -1836,74 +1906,157 @@
         ctx.globalAlpha = 1;
       }
 
+      // Short prompts sit over the first obstacle of each kind until it has been passed once.
+      function drawPrompts() {
+        if (state.mode !== 'play' || state.paused || state.mapOpen) return;
+        const p = state.player;
+        const touch = usesTouch();
+        const wants = {
+          crate: touch ? 'Slide into it' : '↓ Slide into it',
+          thorns: touch ? 'Jump over' : 'Space  Jump over',
+          snake: touch ? 'Jump the snake' : 'Space  Jump the snake',
+          vine: touch ? 'Hold Jump to climb' : '↑ Climb',
+        };
+        const spots = state.hazards.filter(hazard => !hazard.broken).map(hazard => ({ kind: hazard.type, x: hazard.x + hazard.w / 2, y: hazard.y - (hazard.type === 'crate' ? 30 : 62) }))
+          .concat(state.climbables.map(vine => ({ kind: 'vine', x: vine.x + vine.w / 2, y: vine.y + 34 })));
+        const near = spots.filter(spot => wants[spot.kind] && !state.learned.has(spot.kind) && spot.x > p.x - 40 && spot.x < p.x + 330).sort((a, b) => a.x - b.x)[0];
+        if (!near) return;
+        const text = wants[near.kind];
+        ctx.save();
+        ctx.font = `800 17px ${SANS}`;
+        ctx.textAlign = 'center';
+        const width = ctx.measureText(text).width + 26;
+        const x = Math.max(width / 2 + 8, Math.min(W - width / 2 - 8, near.x - state.cameraX));
+        const y = near.y + Math.sin(state.time * 4) * 3;
+        roundedRect(x - width / 2, y - 24, width, 34, 10, 'rgba(20, 28, 24, .9)', '#f4ce72');
+        ctx.fillStyle = '#ffe7ac';
+        ctx.fillText(text, x, y - 1);
+        ctx.beginPath(); ctx.moveTo(x - 8, y + 11); ctx.lineTo(x + 8, y + 11); ctx.lineTo(x, y + 20); ctx.closePath();
+        ctx.fillStyle = '#f4ce72'; ctx.fill();
+        ctx.restore();
+      }
+
+      function drawHeart(x, y, size, full, glow = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size / 20, size / 20);
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.bezierCurveTo(-13, -3, -8, -13, 0, -6);
+        ctx.bezierCurveTo(8, -13, 13, -3, 0, 6);
+        ctx.closePath();
+        ctx.fillStyle = full ? '#ef7a5c' : 'rgba(255, 231, 172, .14)';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = glow > 0 ? '#fff1cf' : full ? '#ffd3a8' : 'rgba(255, 231, 172, .45)';
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function drawHud() {
         if (state.mode !== 'play') return;
-        const routeName = state.routeData.name.toUpperCase();
-        roundedRect(18, 16, 232, 68, 10, 'rgba(24, 33, 28, .78)');
-        roundedRect(262, 16, 336, 68, 10, 'rgba(24, 33, 28, .66)');
-        roundedRect(610, 16, 332, 68, 10, 'rgba(24, 33, 28, .62)');
-        ctx.fillStyle = '#f4dda1'; ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`ROUTE ${state.route} · ${routeName}`, 34, 36);
-        ctx.fillStyle = '#f4ce72'; ctx.font = '700 18px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length}`, 34, 62);
-        ctx.fillStyle = '#e4b967'; ctx.fillText(`Relics ${state.relicsCollected}/${state.relics.length}`, 142, 62);
-        ctx.fillStyle = '#d8ccb0'; ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`CHECKPOINT · ${state.checkpointName.toUpperCase()}`, 278, 36);
-        ctx.fillStyle = 'rgba(34, 48, 37, .8)'; ctx.fillRect(278, 49, 304, 8);
-        ctx.fillStyle = '#d28b4a'; ctx.fillRect(278, 49, Math.min(304, Math.max(0, (state.player.x / (state.goal.x + 100)) * 304)), 8);
-        ctx.fillStyle = '#d8ccb0'; ctx.fillText(`Time ${state.time.toFixed(1)}s`, 278, 75);
-        ctx.fillStyle = '#d8ccb0'; ctx.fillText(`P pause · M ${state.audioEnabled ? 'sound' : 'muted'} · R resume`, 626, 40);
-        const ghostReady = state.bestGhost.length > 0 && state.deaths === 0;
-        const rewardReady = shortcutRewardActive();
-        ctx.fillStyle = rewardReady ? (state.branchReward.type === 'haste' ? '#f4ce72' : '#9ed2ad') : (ghostReady ? '#f4ce72' : '#b9c9a4');
+        const plate = 'rgba(20, 28, 24, .82)';
+        ctx.textAlign = 'left';
+        roundedRect(18, 16, 122, 46, 12, plate);
+        for (let i = 0; i < MAX_HEARTS; i++) drawHeart(42 + i * 37, 42, 26 + (i === state.hearts ? state.heartFlash * 8 : 0), i < state.hearts, i === state.hearts ? state.heartFlash : 0);
         const totalSupplies = state.routeData.hazards.filter(hazard => hazard.type === 'crate').length;
-        const movementHint = rewardReady ? `${state.branchReward.label} · ${state.branchRewardTimer.toFixed(1)}s` : (ghostReady ? `Ghost · ${medalLabel(state.bestRun && state.bestRun.medal)} pace · ↓ slide` : `↓ slide/roll · caches ${state.supplies}/${totalSupplies}`);
-        ctx.fillText(movementHint, 626, 65);
+        roundedRect(150, 16, 372, 46, 12, plate);
+        ctx.font = `800 18px ${SANS}`;
+        const counts = [['Relics', state.relicsCollected, state.relics.length, 166], ['Markers', state.score, state.markers.length, 274], ['Caches', state.supplies, totalSupplies, 408]];
+        for (const [label, have, all, x] of counts) {
+          const done = have === all;
+          ctx.fillStyle = '#e6dab8'; ctx.font = `600 16px ${SANS}`; ctx.fillText(label, x, 45);
+          const labelWidth = ctx.measureText(label).width;
+          ctx.fillStyle = done ? '#a9dcae' : '#ffd77f'; ctx.font = `800 18px ${SANS}`; ctx.fillText(`${have}/${all}`, x + labelWidth + 7, 45);
+        }
+        const rewardReady = shortcutRewardActive();
+        roundedRect(W - 318, 16, 300, 46, 12, plate);
+        ctx.fillStyle = '#fff1cf'; ctx.font = `800 20px ${SANS}`; ctx.fillText(`${state.time.toFixed(1)}s`, W - 302, 46);
+        ctx.textAlign = 'right';
+        ctx.font = `600 15px ${SANS}`;
+        const ghostReady = state.bestGhost.length > 0 && state.deaths === 0;
+        ctx.fillStyle = rewardReady ? '#ffd77f' : '#e6dab8';
+        ctx.fillText(rewardReady ? `${state.branchReward.label} ${state.branchRewardTimer.toFixed(1)}s` : ghostReady ? 'Racing your best run' : state.checkpointName, W - 34, 45);
+        ctx.textAlign = 'left';
+        // The route along the top edge: where you are, and the checkpoints ahead.
+        const progress = Math.min(1, Math.max(0, state.player.x / state.goal.x));
+        ctx.fillStyle = 'rgba(20, 28, 24, .6)'; ctx.fillRect(18, 68, W - 36, 5);
+        ctx.fillStyle = '#e29a54'; ctx.fillRect(18, 68, (W - 36) * progress, 5);
+        for (const checkpoint of state.routeData.checkpoints.slice(1)) {
+          const at = 18 + (W - 36) * Math.min(1, checkpoint.x / state.goal.x);
+          ctx.fillStyle = state.player.x >= checkpoint.x ? '#ffe7ac' : '#8fa58d';
+          ctx.beginPath(); ctx.arc(at, 70.5, 5, 0, Math.PI * 2); ctx.fill();
+        }
+        if (state.heartFlash > 0) {
+          ctx.fillStyle = `rgba(214, 80, 56, ${.22 * state.heartFlash})`; ctx.fillRect(0, 0, W, H);
+        }
         if (state.notice) {
-          roundedRect(W / 2 - 190, 101, 380, 34, 17, 'rgba(21, 29, 25, .82)');
           ctx.textAlign = 'center';
-          ctx.fillStyle = '#f5d98b'; ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(state.notice, W / 2, 123);
+          ctx.font = `700 17px ${SANS}`;
+          const width = ctx.measureText(state.notice).width + 40;
+          roundedRect(W / 2 - width / 2, 88, width, 38, 19, 'rgba(20, 28, 24, .88)');
+          ctx.fillStyle = '#ffe19a'; ctx.fillText(state.notice, W / 2, 113);
           ctx.textAlign = 'left';
         }
       }
 
       function drawTitle() {
-        ctx.fillStyle = 'rgba(17, 30, 24, .72)'; ctx.fillRect(0, 0, W, H);
+        const shade = ctx.createLinearGradient(0, 0, 0, H);
+        shade.addColorStop(0, 'rgba(17, 30, 24, .58)'); shade.addColorStop(1, 'rgba(17, 30, 24, .88)');
+        ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#f2d391'; ctx.font = '700 68px Georgia, serif'; ctx.fillText('CANOPY RUN', W / 2, 174);
-        const data = state.routeData || getRouteData();
-        ctx.fillStyle = '#d7c39a'; ctx.font = 'italic 21px Georgia, serif'; ctx.fillText(data.name, W / 2, 211);
-        roundedRect(W / 2 - 138, 260, 276, 64, 12, '#b96f45');
-        ctx.fillStyle = '#fff0c4'; ctx.font = '700 23px Georgia, serif'; ctx.fillText('PRESS ENTER', W / 2, 301);
-        ctx.fillStyle = '#e0d3ad'; ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText('Run  ·  Jump  ·  Climb  ·  Slide  ·  Explore  ·  Tab map', W / 2, 360);
-        ctx.fillStyle = '#f0d18b'; ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`1  ${route1Data.name}     2  ${route2Data.name}`, W / 2, 393);
-        ctx.fillStyle = '#b9c9a4'; ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Recover the relic fragments, then reach the old gate.', W / 2, 421);
-        const best = state.bestRun || state.bestRuns[String(data.id)];
-        if (best) {
-          const medal = best.medal ? ` · ${medalLabel(best.medal)}` : '';
-          const ghost = Array.isArray(best.ghost) && best.ghost.length ? ' · ghost ready' : '';
-          ctx.fillStyle = '#d6c49f'; ctx.fillText(`Best ${best.time.toFixed(1)}s · ${best.relics}/${data.relics.length} relics · ${best.deaths} deaths${medal}${ghost}`, W / 2, 449);
-        }
+        ctx.fillStyle = '#f7dca0'; ctx.font = '700 76px Georgia, serif'; ctx.fillText('CANOPY RUN', W / 2, 138);
+        ctx.fillStyle = '#efe2bd'; ctx.font = `500 21px ${SANS}`; ctx.fillText('Find the relics. Reach the old temple gate.', W / 2, 178);
+        const touch = usesTouch();
+        [route1Data, route2Data].forEach((route, index) => {
+          const x = W / 2 - 316 + index * 324;
+          const chosen = state.route === route.id;
+          roundedRect(x, 212, 308, 92, 14, chosen ? 'rgba(94, 63, 40, .95)' : 'rgba(24, 37, 31, .9)', chosen ? '#f4ce72' : 'rgba(231, 215, 176, .35)');
+          ctx.textAlign = 'left';
+          ctx.fillStyle = chosen ? '#ffe7ac' : '#d9cfae'; ctx.font = `800 19px ${SANS}`;
+          ctx.fillText(route.id === 1 ? 'Canopy trail' : route.name, x + 20, 245);
+          const best = state.bestRuns[String(route.id)];
+          ctx.font = `500 15px ${SANS}`; ctx.fillStyle = '#d9cfae';
+          ctx.fillText(`${route.relics.length} relics · ${route.markers.length} markers`, x + 20, 268);
+          ctx.fillText(best ? `Best ${best.time.toFixed(1)}s` : 'No best yet', x + 20, 290);
+          ctx.textAlign = 'right'; ctx.font = `800 16px ${SANS}`; ctx.fillStyle = chosen ? '#ffd77f' : '#a9b79c';
+          if (!touch) ctx.fillText(`Press ${route.id}`, x + 288, 245);
+          ctx.textAlign = 'center';
+        });
+        roundedRect(W / 2 - 150, 330, 300, 62, 14, '#c9774a', '#ffd9a0');
+        ctx.fillStyle = '#fff6de'; ctx.font = `800 23px ${SANS}`; ctx.fillText(touch ? 'Tap to run' : 'Press Enter to run', W / 2, 369);
+        ctx.fillStyle = '#efe2bd'; ctx.font = `600 17px ${SANS}`;
+        ctx.fillText(touch ? 'Three hearts. Jump thorns, slide through crates, climb vines.' : '← → run     Space jump     ↓ slide     ↑ climb', W / 2, 432);
+        ctx.fillStyle = '#c9c39f'; ctx.font = `500 15px ${SANS}`;
+        ctx.fillText(touch ? 'Checkpoints fill your hearts back up.' : 'Three hearts, and every checkpoint fills them back up.', W / 2, 460);
         ctx.textAlign = 'left';
       }
 
       function drawEnd(mode) {
-        ctx.fillStyle = 'rgba(16, 26, 21, .76)'; ctx.fillRect(0, 0, W, H);
+        const won = mode === 'win';
+        ctx.fillStyle = 'rgba(16, 26, 21, .78)'; ctx.fillRect(0, 0, W, H);
         ctx.textAlign = 'center';
-        ctx.fillStyle = mode === 'win' ? '#f2d391' : '#e2ad74';
-        ctx.font = '700 54px Georgia, serif'; ctx.fillText(mode === 'win' ? 'ROUTE COMPLETE' : 'BACK TO CAMP', W / 2, 200);
-        ctx.fillStyle = '#e3d5b0'; ctx.font = '18px Georgia, serif'; ctx.fillText(state.message, W / 2, 244);
+        ctx.fillStyle = won ? '#f7dca0' : '#f0b57c'; ctx.font = '700 56px Georgia, serif';
+        ctx.fillText(won ? 'Route complete' : 'Out of hearts', W / 2, 170);
+        ctx.fillStyle = '#f2e6c4'; ctx.font = `500 20px ${SANS}`; ctx.fillText(state.message, W / 2, 210);
         const totalSupplies = state.routeData.hazards.filter(hazard => hazard.type === 'crate').length;
-        ctx.fillStyle = '#f4ce72'; ctx.font = '700 22px Georgia, serif'; ctx.fillText(`Markers ${state.score}/${state.markers.length} · Relics ${state.relicsCollected}/${state.relics.length} · Caches ${state.supplies}/${totalSupplies}`, W / 2, 294);
-        ctx.fillStyle = '#e7d7b0'; ctx.font = '17px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Time ${state.time.toFixed(1)}s · Deaths ${state.deaths}`, W / 2, 330);
-        if (state.bestRun) {
-          ctx.fillStyle = '#c7d0a6'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`Best time on Route ${state.route}: ${state.bestRun.time.toFixed(1)}s`, W / 2, 356);
+        const facts = [['Time', `${state.time.toFixed(1)}s`], ['Relics', `${state.relicsCollected}/${state.relics.length}`], ['Markers', `${state.score}/${state.markers.length}`], ['Caches', `${state.supplies}/${totalSupplies}`]];
+        facts.forEach(([label, value], index) => {
+          const x = W / 2 - 270 + index * 180;
+          ctx.fillStyle = '#ffd77f'; ctx.font = `800 27px ${SANS}`; ctx.fillText(value, x, 276);
+          ctx.fillStyle = '#d9cfae'; ctx.font = `600 15px ${SANS}`; ctx.fillText(label, x, 300);
+        });
+        if (won) {
+          ctx.fillStyle = state.currentMedal ? medalColor(state.currentMedal) : '#d9cfae'; ctx.font = `800 20px ${SANS}`;
+          const best = state.bestRun ? `Best ${state.bestRun.time.toFixed(1)}s` : '';
+          ctx.fillText([state.currentMedal ? `${state.currentMedal[0].toUpperCase()}${state.currentMedal.slice(1)} medal` : '', best].filter(Boolean).join('  ·  '), W / 2, 344);
         }
-        if (mode === 'win' && state.currentMedal) {
-          ctx.fillStyle = medalColor(state.currentMedal); ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(`MEDAL · ${medalLabel(state.currentMedal)}`, W / 2, 382);
-        }
-        ctx.fillStyle = '#fff0c4'; ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(mode === 'lose' ? 'PRESS R TO RESUME AT CHECKPOINT' : 'PRESS ENTER FOR A NEW RUN', W / 2, mode === 'win' ? 420 : 400);
-        ctx.fillStyle = '#d6c49f'; ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(mode === 'lose' ? 'ENTER starts this route from the beginning' : 'Press 1/2 to choose a route, then ENTER', W / 2, mode === 'win' ? 450 : 432);
+        const touch = usesTouch();
+        roundedRect(W / 2 - 190, 370, 380, 60, 14, '#c9774a', '#ffd9a0');
+        ctx.fillStyle = '#fff6de'; ctx.font = `800 21px ${SANS}`;
+        ctx.fillText(won ? (touch ? 'Tap to run again' : 'Enter  Run again') : `${touch ? 'Tap: b' : 'Enter  B'}ack to ${state.checkpointName}`, W / 2, 407);
+        ctx.fillStyle = '#d9cfae'; ctx.font = `600 16px ${SANS}`;
+        if (!touch) ctx.fillText(won ? '1 or 2 picks a route' : 'N starts the route over  ·  1 or 2 picks a route', W / 2, 462);
         ctx.textAlign = 'left';
       }
 
@@ -1912,7 +2065,7 @@
         ctx.fillStyle = 'rgba(15, 25, 21, .64)'; ctx.fillRect(0, 0, W, H);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f2d391'; ctx.font = '700 52px Georgia, serif'; ctx.fillText('PAUSED', W / 2, 245);
-        ctx.fillStyle = '#e0d3ad'; ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText('Press P to continue · M toggles sound', W / 2, 282);
+        ctx.fillStyle = '#efe2bd'; ctx.font = `600 18px ${SANS}`; ctx.fillText(usesTouch() ? 'Tap Resume to carry on' : 'P to carry on  ·  M turns sound on or off', W / 2, 284);
         ctx.textAlign = 'left';
       }
 
@@ -1938,7 +2091,7 @@
         for (const relic of state.relics) drawRelic(relic);
         for (const hazard of state.hazards) drawHazard(hazard);
         for (const hazard of state.reactiveHazards) drawReactiveHazard(hazard);
-        drawGoal(); drawParticles(); drawGhostPlayer(); drawPlayer();
+        drawGoal(); drawParticles(); drawGhostPlayer(); drawPlayer(); drawPrompts();
         ctx.restore();
         drawHud();
         drawMapOverlay();
@@ -1984,6 +2137,7 @@
           shortcutReward: state.branchReward ? { id: state.branchReward.id, type: state.branchReward.type, label: state.branchReward.label, active: shortcutRewardActive(), remaining: Math.round(state.branchRewardTimer * 100) / 100 } : null,
           ambientVisible: state.ambientEvents.filter(event => event.x >= state.cameraX - 80 && event.x <= state.cameraX + W + 80).map(event => ({ kind: event.kind, frame: event.frame, x: event.x })),
           deaths: state.deaths,
+          hearts: state.hearts,
         });
       }
 
