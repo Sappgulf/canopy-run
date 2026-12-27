@@ -1,6 +1,6 @@
 # Canopy Run
 
-Canopy Run is a self-contained canvas platformer about Mara sprinting through two pulp-adventure jungle routes. It is intentionally small: one HTML entry point, generated art sheets, data-driven route definitions, and no runtime framework or server dependency.
+Canopy Run is a self-contained canvas platformer about Mara sprinting through three pulp-adventure jungle routes. It is intentionally small: one HTML entry point, generated art sheets, data-driven route definitions, and no runtime framework or server dependency.
 
 ## Run locally
 
@@ -20,13 +20,16 @@ Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so 
 - `P`: pause
 - `M`: mute or enable sound
 - `Enter`, `Space` or `R`: start, or go back to the latest checkpoint after a loss
-- `N`: start the route over from the result screen
-- `1` / `2`: choose a route on the title/end screen
+- `N`: start the route over from the pause or result screen
+- `1` / `2` / `3`, or tap a card on the title screen: choose a route
+- Hold jump longer to jump higher; land on a snake to stomp it
 - `F`: fullscreen
 
 You have three hearts. Thorns, snakes, falling fruit and the river cost one each, and every checkpoint fills them back up. Supply crates are solid: stand on them, or slide through one to open it.
 
-Both routes include an optional cave cut. Route 1 has the Sunken Shrine Cut, which grants a short Shrine blessing for faster running; Route 2 has the Root-Cut Shortcut, which grants a brief Rootwind damage ward. Press `↓` while standing at a cave mouth; once used, it appears on the `Tab` field map alongside route landmarks.
+Route 3, Temple Depths, is the long one: real river gaps, moving platforms, two bridges that give way and patrolling snakes.
+
+The first two routes include an optional cave cut. Route 1 has the Sunken Shrine Cut, which grants a short Shrine blessing for faster running; Route 2 has the Root-Cut Shortcut, which grants a brief Rootwind damage ward. Press `↓` while standing at a cave mouth; once used, it appears on the `Tab` field map alongside route landmarks.
 
 ## Test
 

@@ -18,7 +18,8 @@
       color: #f8e5b5;
       font-family: Georgia, "Times New Roman", serif;
     }
-    .game-shell { width: min(1120px, 96vw); }
+    /* Short windows shrink the picture, so the controls line stays in view under it. */
+    .game-shell { width: min(1120px, 96vw, max(560px, (100vh - 112px) * 16 / 9)); }
     canvas {
       display: block;
       width: 100%;
@@ -46,7 +47,7 @@
 <body>
   <main class="game-shell">
     <canvas id="game" width="960" height="540" aria-label="Canopy Run jungle adventure game"></canvas>
-  <div class="help">A/D or ←/→ move · W/↑/Space jump · climb vines with ↑/↓ · ↓ slide/roll · Tab map · P pause · M sound · 1/2 routes · F fullscreen</div>
+  <div class="help">A/D or ←/→ move · W/↑/Space jump · climb vines with ↑/↓ · ↓ slide/roll · Tab map · P pause · M sound · 1/2/3 routes · F fullscreen</div>
   </main>
   <script>
     (() => {
@@ -62,6 +63,10 @@
       const JUMP_VELOCITY = -650;
       const JUMP_BUFFER_SECONDS = 0.12;
       const MAX_HEARTS = 3;
+      const ZOOM = 1.3;               // Mara and the trail are drawn closer than the canvas is wide
+      const VIEW_W = W / ZOOM;
+      const JUMP_CUT = -420;          // letting go early makes a shorter hop
+      const FALL_GRAVITY = 1.3;       // falling is quicker than rising
       const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
       const usesTouch = () => matchMedia('(any-pointer:coarse)').matches;
 
@@ -300,7 +305,7 @@
         markers: baseMarkers,
         relics: [
           { x: 260, y: 415, frame: 0 },
-          { x: 1565, y: 400, frame: 1 },
+          { x: 1700, y: 400, frame: 1 },
           { x: 3990, y: 400, frame: 3 },
         ],
         checkpoints: [
@@ -482,11 +487,120 @@
         goal: { x: 2780, y: 333, w: 92, h: 122 },
       };
 
-      function getRouteData(route = state.route) { return route === 2 ? route2Data : route1Data; }
+      // A third, harder trail: real river gaps, two bridges that give way, and patrolling snakes.
+      const route3Data = {
+        id: 3,
+        name: 'Temple Depths',
+        worldWidth: 4600,
+        platforms: [
+          { x: 0, y: 455, w: 460, h: 85, kind: 'ground' },
+          { x: 590, y: 420, w: 330, h: 120, kind: 'ground' },
+          { x: 1060, y: 455, w: 360, h: 85, kind: 'ground' },
+          { x: 1600, y: 390, w: 300, h: 150, kind: 'ground' },
+          { x: 2040, y: 455, w: 520, h: 85, kind: 'ground' },
+          { x: 2660, y: 400, w: 240, h: 140, kind: 'ground' },
+          { x: 3110, y: 455, w: 610, h: 85, kind: 'ground' },
+          { x: 3920, y: 440, w: 680, h: 100, kind: 'ground' },
+          { x: 730, y: 320, w: 150, h: 18, kind: 'ledge' },
+          { x: 2140, y: 325, w: 160, h: 18, kind: 'ledge' },
+          { x: 3200, y: 345, w: 150, h: 18, kind: 'ledge' },
+          { x: 3980, y: 320, w: 170, h: 18, kind: 'ledge' },
+        ],
+        movingPlatforms: [
+          { baseX: 940, y: 392, w: 100, h: 18, range: 24, speed: 1.3, phase: .4 },
+          { baseX: 1452, y: 404, w: 104, h: 18, range: 30, speed: 1.1, phase: 2.2 },
+          { baseX: 1920, y: 398, w: 100, h: 18, range: 26, speed: 1.2, phase: 1.1 },
+          { baseX: 2952, y: 390, w: 104, h: 18, range: 44, speed: 1.0, phase: .2 },
+          { baseX: 3766, y: 400, w: 104, h: 18, range: 34, speed: 1.15, phase: 1.6 },
+        ],
+        hazards: [
+          { x: 300, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
+          { x: 760, y: 402, w: 58, h: 18, type: 'thorns' },
+          { x: 1180, y: 437, w: 62, h: 18, type: 'thorns' },
+          { x: 2250, y: 437, w: 56, h: 18, type: 'thorns' },
+          { x: 3520, y: 437, w: 64, h: 18, type: 'thorns' },
+          { x: 3662, y: 409, w: 52, h: 46, type: 'crate', breakable: true, label: 'Supply cache' },
+          { x: 4160, y: 422, w: 62, h: 18, type: 'thorns' },
+          { x: 1315, y: 418, w: 32, h: 20, type: 'snake' },
+          { x: 2150, y: 418, w: 32, h: 20, type: 'snake' },
+          { x: 2362, y: 418, w: 32, h: 20, type: 'snake' },
+          { x: 2775, y: 363, w: 32, h: 20, type: 'snake' },
+          { x: 3416, y: 418, w: 32, h: 20, type: 'snake' },
+          { x: 4020, y: 403, w: 32, h: 20, type: 'snake' },
+        ],
+        climbables: [
+          { x: 2112, y: 325, w: 26, h: 130 },
+          { x: 3184, y: 345, w: 26, h: 110 },
+        ],
+        markers: [
+          { x: 200, y: 415 }, { x: 525, y: 350 }, { x: 850, y: 280 },
+          { x: 990, y: 340 }, { x: 1210, y: 360 }, { x: 1505, y: 350 },
+          { x: 1750, y: 350 }, { x: 1970, y: 340 }, { x: 2270, y: 285 },
+          { x: 2360, y: 360 }, { x: 2610, y: 350 }, { x: 2790, y: 300 },
+          { x: 3005, y: 330 }, { x: 3290, y: 305 }, { x: 3455, y: 360 },
+          { x: 3818, y: 350 }, { x: 4100, y: 280 }, { x: 4300, y: 400 },
+        ],
+        relics: [
+          { x: 800, y: 285, frame: 0 },
+          { x: 2220, y: 290, frame: 1 },
+          { x: 4050, y: 285, frame: 3 },
+        ],
+        checkpoints: [
+          { x: 0, name: 'Depths Gate', spawnX: 86, spawnY: 400 },
+          { x: 1060, name: 'Hollow Stair', spawnX: 1085, spawnY: 400 },
+          { x: 2040, name: 'Snake Pit', spawnX: 2064, spawnY: 400 },
+          { x: 3110, name: 'Last Crossing', spawnX: 3134, spawnY: 400 },
+        ],
+        bridges: [
+          { x: 1400, y: 342, w: 200, h: 88, groundY: 455, eventKey: 'depths-bridge' },
+          { x: 3720, y: 342, w: 200, h: 88, groundY: 455, eventKey: 'last-bridge' },
+        ],
+        foliage: [
+          { x: 154, groundY: 455, frame: 1, w: 92, h: 142, layer: 'back' },
+          { x: 1100, groundY: 455, frame: 0, w: 112, h: 164, layer: 'back' },
+          { x: 1760, groundY: 390, frame: 3, w: 104, h: 176, layer: 'back' },
+          { x: 2500, groundY: 455, frame: 2, w: 126, h: 146, layer: 'back' },
+          { x: 3540, groundY: 455, frame: 0, w: 116, h: 168, layer: 'back' },
+          { x: 4560, groundY: 440, frame: 2, w: 120, h: 144, layer: 'front' },
+        ],
+        landmarks: [
+          { id: 'r3-depths', x: 180, groundY: 455, label: 'TEMPLE DEPTHS', hint: 'mind the river', direction: 'DEEPER', layer: 'front' },
+          { id: 'r3-loose-bridge', x: 1360, groundY: 455, label: 'LOOSE BRIDGE', hint: 'do not stop', direction: 'KEEP MOVING', layer: 'front' },
+          { id: 'r3-snake-pit', x: 2020, groundY: 455, label: 'SNAKE PIT', hint: 'land on them', direction: 'STOMP THEM', layer: 'front' },
+          { id: 'r3-last-crossing', x: 3690, groundY: 455, label: 'LAST CROSSING', hint: 'keep running', direction: 'KEEP RUNNING', layer: 'front' },
+        ],
+        secrets: [
+          { id: 'r3-gate-cache', x: 300, y: 409, label: 'Gate cache', hint: 'Slide through the crate by the gate', kind: 'cache', radius: 112 },
+          { id: 'r3-crossing-cache', x: 3662, y: 409, label: 'Crossing cache', hint: 'A cache waits before the last bridge', kind: 'cache', radius: 112 },
+        ],
+        waterfalls: [
+          { x: 470, width: 110 }, { x: 935, width: 112 },
+          { x: 1915, width: 110 }, { x: 2945, width: 118 },
+        ],
+        events: [
+          { key: 'depths-bridge', type: 'collapseBridge', name: 'Loose Bridge', bridgeX: 1500, triggerX: 1392, collapseDelay: 1 },
+          { key: 'last-bridge', type: 'collapseBridge', name: 'Last Crossing', bridgeX: 3820, triggerX: 3712, collapseDelay: 1 },
+        ],
+        reactiveHazards: [
+          { id: 'coconut-fall-3', type: 'coconut', label: 'Coconut drop', x: 4320, triggerX: 4090, startY: 148, groundY: 455, warningDuration: .72, fallDuration: .34, hitWidth: 48, hitHeight: 42 },
+          { id: 'branch-fall-3', type: 'branch', label: 'Falling branch', x: 3262, triggerX: 3118, startY: 128, groundY: 455, warningDuration: .86, fallDuration: .38, hitWidth: 78, hitHeight: 48 },
+        ],
+        ambient: [
+          { frame: 0, x: 640, y: 352, w: 64, h: 64, kind: 'monkey', drift: .5 },
+          { frame: 1, x: 1480, y: 180, w: 104, h: 46, kind: 'birds', drift: 1.3 },
+          { frame: 3, x: 2720, y: 246, w: 78, h: 66, kind: 'fireflies', drift: .4 },
+          { frame: 5, x: 4200, y: 190, w: 78, h: 68, kind: 'leaves', drift: 1 },
+        ],
+        temple: { x: 4280, y: 310 },
+        goal: { x: 4420, y: 318, w: 92, h: 122 },
+      };
+
+      function getRouteData(route = state.route) { return route === 3 ? route3Data : route === 2 ? route2Data : route1Data; }
 
       const medalThresholds = {
         1: { gold: 28, silver: 40, bronze: 58 },
         2: { gold: 18, silver: 28, bronze: 42 },
+        3: { gold: 30, silver: 45, bronze: 70 },
       };
 
       function medalForTime(route, time) {
@@ -797,21 +911,41 @@
         playSound('map');
       }
 
+      function pickRoute(selectedRoute) {
+        resetGame(selectedRoute, 0);
+        state.mode = 'title';
+        state.bestRun = decorateBestRun(state.bestRuns[String(selectedRoute)] || null);
+        state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
+        playSound('collect');
+      }
+
+      // The title cards sit at fixed places on the canvas, so a tap maps straight onto them.
+      function routeCardAt(event) {
+        if (state.mode !== 'title') return 0;
+        const box = canvas.getBoundingClientRect();
+        if (!box.width || !box.height) return 0;
+        const x = (event.clientX - box.left) * W / box.width, y = (event.clientY - box.top) * H / box.height;
+        if (y < 212 || y > 304) return 0;
+        const index = Math.floor((x - (W / 2 - 424)) / 288);
+        return index >= 0 && index < 3 && x - (W / 2 - 424) - index * 288 <= 272 ? index + 1 : 0;
+      }
+
+      function tappedTrailList(event) {
+        if (state.mode !== 'win' && state.mode !== 'lose') return false;
+        const box = canvas.getBoundingClientRect();
+        const y = (event.clientY - box.top) * H / (box.height || H);
+        return y >= 440 && y <= 500;
+      }
+
       function handleKeyDown(event) {
         const key = event.key;
-        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', 'n', 'N', 'Enter', 'Tab'].includes(key)) event.preventDefault();
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'r', 'R', 'f', 'F', 'p', 'P', 'm', 'M', '1', '2', '3', 'n', 'N', 'Enter', 'Tab'].includes(key)) event.preventDefault();
         if (!input.held.has(key)) input.pressed.add(key);
         input.held.add(key);
-        if ((key === '1' || key === '2') && state.mode !== 'play') {
-          const selectedRoute = Number(key);
-          resetGame(selectedRoute, 0);
-          state.mode = 'title';
-          state.bestRun = decorateBestRun(state.bestRuns[String(selectedRoute)] || null);
-          state.bestGhost = state.bestRun ? state.bestRun.ghost.slice() : [];
-          playSound('collect');
-        }
+        if ((key === '1' || key === '2' || key === '3') && state.mode !== 'play') pickRoute(Number(key));
         if ((key === 'Enter' || key === ' ') && state.mode !== 'play') { input.pressed.clear(); startOrRestart(); }
         if ((key === 'n' || key === 'N') && (state.mode === 'lose' || state.mode === 'win')) startOrRestart(true);
+        else if ((key === 'n' || key === 'N') && state.paused) resetGame(state.route, 0);
         if (key === 'r' || key === 'R') startOrRestart();
         if (key === 'f' || key === 'F') toggleFullscreen();
         if (key === 'p' || key === 'P') togglePause();
@@ -821,7 +955,13 @@
 
       function handleKeyUp(event) { input.held.delete(event.key); }
 
-      canvas.addEventListener('pointerdown', () => { ensureAudio(); startOrRestart(); });
+      canvas.addEventListener('pointerdown', event => {
+        ensureAudio();
+        const card = routeCardAt(event);
+        if (card) pickRoute(card);
+        else if (tappedTrailList(event)) pickRoute(state.route);
+        else startOrRestart();
+      });
       window.addEventListener('keydown', handleKeyDown);
       window.addEventListener('keyup', handleKeyUp);
       document.addEventListener('fullscreenchange', resizeCanvas);
@@ -1053,6 +1193,13 @@
         state.time += dt;
         updateMovingPlatforms();
         updateSetPieces(dt);
+        for (const hazard of state.hazards) {
+          if (hazard.type !== 'snake' || hazard.broken) continue;
+          hazard.baseX ??= hazard.x;
+          const turn = state.time * 1.4 + hazard.phase;
+          hazard.x = hazard.baseX + Math.sin(turn) * 34;
+          hazard.heading = Math.cos(turn) < 0 ? -1 : 1;
+        }
         if (updateReactiveHazards(dt)) return;
         updateParticles(dt);
         if (state.branchRewardTimer > 0) {
@@ -1113,9 +1260,12 @@
           const blend = Math.min(1, (axis ? 1450 : 1900) * dt / moveSpeed);
           p.vx += (desired - p.vx) * blend;
           if (axis) p.facing = axis;
-          p.vy += GRAVITY * dt;
+          if (p.jumping && p.vy < JUMP_CUT && !isDown('jump')) p.vy = JUMP_CUT;
+          if (p.vy >= 0) p.jumping = false;
+          p.vy += GRAVITY * (p.vy > 0 ? FALL_GRAVITY : 1) * dt;
           if (p.jumpBuffer > 0 && (wasOnGround || p.coyote > 0)) {
             p.vy = JUMP_VELOCITY;
+            p.jumping = true;
             p.onGround = false;
             p.coyote = 0;
             p.jumpBuffer = 0;
@@ -1138,6 +1288,15 @@
               break;
             }
           }
+        }
+
+        // Banks are solid from the side: a short jump bumps them instead of sinking into the dirt.
+        if (!p.climbing) for (const bank of state.platforms) {
+          if (bank.kind !== 'ground') continue;
+          if (p.x + p.w <= bank.x || p.x >= bank.x + bank.w || p.y + p.h <= bank.y + 1 || p.y >= bank.y + bank.h) continue;
+          if (p.y + p.h - bank.y <= 14 && p.vy >= 0) { p.y = bank.y - p.h; p.vy = 0; p.onGround = true; continue; }
+          if (p.x + p.w - bank.x < bank.x + bank.w - p.x) p.x = bank.x - p.w; else p.x = bank.x + bank.w;
+          p.vx = 0;
         }
 
         if (p.onGround) {
@@ -1188,6 +1347,15 @@
         }
         for (const hazard of state.hazards) {
           if (hazard.broken || !overlap(p, hazard)) continue;
+          if (hazard.type === 'snake' && p.vy > 60 && previousBottom <= hazard.y + 9) {
+            hazard.broken = true;
+            state.learned.add('snake');
+            p.vy = -480; p.jumping = false; p.onGround = false; p.coyote = 0;
+            showNotice('Snake stomped', 1.2);
+            spawnParticles(hazard.x + hazard.w / 2, hazard.y + hazard.h / 2, '#c9e08a', 14, 1.2);
+            playSound('crate');
+            continue;
+          }
           if (hazard.type === 'crate' && hazard.breakable && p.sliding) {
             hazard.broken = true;
             state.learned.add('crate');
@@ -1234,7 +1402,7 @@
         if (overlap(p, state.goal)) { winGame(); return; }
 
         recordReplaySample();
-        const targetCamera = Math.max(0, Math.min(state.worldWidth - W, p.x - 290));
+        const targetCamera = Math.max(0, Math.min(state.worldWidth - VIEW_W, p.x - 232));
         state.cameraX += (targetCamera - state.cameraX) * Math.min(1, dt * 7);
       }
 
@@ -1293,16 +1461,10 @@
 
       function drawBackground() {
         if (imageAssets.backdrop.complete && imageAssets.backdrop.naturalWidth) {
-          // Every other copy is mirrored, so the painting meets itself without a seam.
-          const scrolled = state.cameraX * 0.14;
-          const first = Math.floor(scrolled / W);
-          for (let copy = first; copy <= first + 1; copy += 1) {
-            const left = copy * W - scrolled;
-            ctx.save();
-            if (Math.abs(copy) % 2 === 1) { ctx.translate(2 * left + W, 0); ctx.scale(-1, 1); }
-            ctx.drawImage(imageAssets.backdrop, left - .5, 0, W + 1, H);
-            ctx.restore();
-          }
+          // One painting, a little wider than the screen, drifts across the whole trail.
+          const wide = W * 1.35, tall = wide * H / W;
+          const along = Math.min(1, state.cameraX / Math.max(1, state.worldWidth - VIEW_W));
+          ctx.drawImage(imageAssets.backdrop, -(wide - W) * along, -(tall - H) * .62, wide, tall);
           return;
         }
         const sky = ctx.createLinearGradient(0, 0, 0, H);
@@ -1555,7 +1717,7 @@
 
       function drawTemple(worldX, worldY) {
         const x = worldX - state.cameraX;
-        if (x < -260 || x > W + 260) return;
+        if (x < -260 || x > W + 260 || isAssetReady('templeGate')) return;
         ctx.fillStyle = '#645748';
         ctx.fillRect(x, worldY, 210, 125);
         ctx.fillStyle = '#83705a';
@@ -1676,7 +1838,10 @@
         }
         if (hazard.type === 'snake' && isAssetReady('snakeSheet')) {
           const frame = Math.floor(state.time * 5 + hazard.phase * 2) % animatedSheetRegions.snakeSheet.frames;
+          ctx.save();
+          if (hazard.heading < 0) { ctx.translate(2 * (x + hazard.w / 2), 0); ctx.scale(-1, 1); }
           drawAnimatedSheetFrame('snakeSheet', frame, x - 16, hazard.y - 31, 64, 58);
+          ctx.restore();
           return;
         }
         if (isAssetReady('hazardSheet')) {
@@ -1951,7 +2116,7 @@
         const wants = {
           crate: touch ? 'Slide into it' : '↓ Slide into it',
           thorns: touch ? 'Jump over' : 'Space  Jump over',
-          snake: touch ? 'Jump the snake' : 'Space  Jump the snake',
+          snake: touch ? 'Land on the snake' : 'Space  Land on the snake',
           vine: touch ? 'Hold Jump to climb' : '↑ Climb',
         };
         const spots = state.hazards.filter(hazard => !hazard.broken).map(hazard => ({ kind: hazard.type, x: hazard.x + hazard.w / 2, y: hazard.y - (hazard.type === 'crate' ? 30 : 62) }))
@@ -1963,7 +2128,7 @@
         ctx.font = `800 17px ${SANS}`;
         ctx.textAlign = 'center';
         const width = ctx.measureText(text).width + 26;
-        const x = Math.max(width / 2 + 8, Math.min(W - width / 2 - 8, near.x - state.cameraX));
+        const x = Math.max(width / 2 + 8, Math.min(VIEW_W - width / 2 - 8, near.x - state.cameraX));
         const y = near.y + Math.sin(state.time * 4) * 3;
         roundedRect(x - width / 2, y - 24, width, 34, 10, 'rgba(20, 28, 24, .9)', '#f4ce72');
         ctx.fillStyle = '#ffe7ac';
@@ -2045,10 +2210,10 @@
         ctx.fillStyle = '#f7dca0'; ctx.font = '700 76px Georgia, serif'; ctx.fillText('CANOPY RUN', W / 2, 138);
         ctx.fillStyle = '#efe2bd'; ctx.font = `500 21px ${SANS}`; ctx.fillText('Find the relics. Reach the old temple gate.', W / 2, 178);
         const touch = usesTouch();
-        [route1Data, route2Data].forEach((route, index) => {
-          const x = W / 2 - 316 + index * 324;
+        [route1Data, route2Data, route3Data].forEach((route, index) => {
+          const x = W / 2 - 424 + index * 288;
           const chosen = state.route === route.id;
-          roundedRect(x, 212, 308, 92, 14, chosen ? 'rgba(94, 63, 40, .95)' : 'rgba(24, 37, 31, .9)', chosen ? '#f4ce72' : 'rgba(231, 215, 176, .35)');
+          roundedRect(x, 212, 272, 92, 14, chosen ? 'rgba(94, 63, 40, .95)' : 'rgba(24, 37, 31, .9)', chosen ? '#f4ce72' : 'rgba(231, 215, 176, .35)');
           ctx.textAlign = 'left';
           ctx.fillStyle = chosen ? '#ffe7ac' : '#d9cfae'; ctx.font = `800 19px ${SANS}`;
           ctx.fillText(route.id === 1 ? 'Canopy trail' : route.name, x + 20, 245);
@@ -2057,7 +2222,7 @@
           ctx.fillText(`${route.relics.length} relics · ${route.markers.length} markers`, x + 20, 268);
           ctx.fillText(best ? `Best ${best.time.toFixed(1)}s` : 'No best yet', x + 20, 290);
           ctx.textAlign = 'right'; ctx.font = `800 16px ${SANS}`; ctx.fillStyle = chosen ? '#ffd77f' : '#a9b79c';
-          if (!touch) ctx.fillText(`Press ${route.id}`, x + 288, 245);
+          if (!touch) ctx.fillText(`Press ${route.id}`, x + 254, 245);
           ctx.textAlign = 'center';
         });
         roundedRect(W / 2 - 150, 330, 300, 62, 14, '#c9774a', '#ffd9a0');
@@ -2093,7 +2258,8 @@
         ctx.fillStyle = '#fff6de'; ctx.font = `800 21px ${SANS}`;
         ctx.fillText(won ? (touch ? 'Tap to run again' : 'Enter  Run again') : `${touch ? 'Tap: b' : 'Enter  B'}ack to ${state.checkpointName}`, W / 2, 407);
         ctx.fillStyle = '#d9cfae'; ctx.font = `600 16px ${SANS}`;
-        if (!touch) ctx.fillText(won ? '1 or 2 picks a route' : 'N starts the route over  ·  1 or 2 picks a route', W / 2, 462);
+        if (!touch) ctx.fillText(won ? '1, 2 or 3 picks a route' : 'N starts the route over  ·  1, 2 or 3 picks a route', W / 2, 462);
+        else { ctx.font = `700 20px ${SANS}`; ctx.fillText('Tap here to pick a trail', W / 2, 466); }
         ctx.textAlign = 'left';
       }
 
@@ -2102,7 +2268,7 @@
         ctx.fillStyle = 'rgba(15, 25, 21, .64)'; ctx.fillRect(0, 0, W, H);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#f2d391'; ctx.font = '700 52px Georgia, serif'; ctx.fillText('PAUSED', W / 2, 245);
-        ctx.fillStyle = '#efe2bd'; ctx.font = `600 18px ${SANS}`; ctx.fillText(usesTouch() ? 'Tap Resume to carry on' : 'P to carry on  ·  M turns sound on or off', W / 2, 284);
+        ctx.fillStyle = '#efe2bd'; ctx.font = `600 18px ${SANS}`; ctx.fillText(usesTouch() ? 'Tap Resume to carry on' : 'P to carry on  ·  N starts over  ·  M sound', W / 2, 284);
         ctx.textAlign = 'left';
       }
 
@@ -2113,6 +2279,9 @@
           ctx.translate(Math.sin(state.time * 53) * shake, Math.cos(state.time * 47) * shake);
         }
         drawBackground();
+        ctx.save();
+        ctx.translate(0, H * (1 - ZOOM));
+        ctx.scale(ZOOM, ZOOM);
         drawFoliage('back');
         drawAmbientEvents();
         for (const waterfall of state.routeData.waterfalls) drawWaterfall(waterfall.x, waterfall.width);
@@ -2129,6 +2298,7 @@
         for (const hazard of state.hazards) drawHazard(hazard);
         for (const hazard of state.reactiveHazards) drawReactiveHazard(hazard);
         drawGoal(); drawParticles(); drawGhostPlayer(); drawPlayer(); drawPrompts();
+        ctx.restore();
         ctx.restore();
         drawHud();
         drawMapOverlay();
