@@ -13,7 +13,7 @@ Play it at [austinmadeit.com/demos/canopy-run](https://austinmadeit.com/demos/ca
 | Slide | Down, S, X or Shift | Slide | B, Down or a right shoulder button |
 | Pause, start again, mute, full screen | Esc or P, R, M, F | Pause button | Start |
 
-Glowing markings mean one hit is still free. A sun stone gives them back. Each trail hides three sun shards, and nine of them open the last trail. Best runs come back as a ghost to race.
+Glowing markings mean one hit is still free. A sun stone gives them back. Each trail hides three sun shards, and twelve of them open the last trail. Best runs come back as a ghost to race.
 
 ## How it is made
 
