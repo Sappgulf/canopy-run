@@ -1,5 +1,5 @@
 // Everything the trails are built from, painted once in plain white light. The game tints it for each trail.
-import { Lit, createCanvas, TAU, clamp, lerp, smooth, rng, noise1, curve, mix, alpha, field, jitter } from '../looks/lit.mjs';
+import { Lit, createCanvas, TAU, clamp, lerp, smooth, rng, noise1, curve, mix, alpha, field, jitter } from './lit.mjs';
 import { spread, pack, OUT, save, ASSETS } from './kit.mjs'; import { writeFileSync, readFileSync } from 'node:fs'; import { createRequire } from 'node:module';
 const { loadImage } = createRequire('/home/claude/tools/')('@napi-rs/canvas');
 const U = 3, F = field(5), list = [];

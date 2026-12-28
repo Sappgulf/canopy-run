@@ -1,5 +1,5 @@
 // Three depths of distance for every trail, painted so that each strip meets its own start.
-import { Lit, createCanvas, TAU, clamp, lerp, smooth, rng, noise1, curve, mix, alpha, soft, radial, field, jitter } from '../looks/lit.mjs';
+import { Lit, createCanvas, TAU, clamp, lerp, smooth, rng, noise1, curve, mix, alpha, soft, radial, field, jitter } from './lit.mjs';
 import { spread, ASSETS } from './kit.mjs'; import { writeFileSync } from 'node:fs'; import { THEMES } from '../src/themes.js';
 const SW = 1400, SH = 480, M = 320, BASE = 400; // game units; the forest floor sits at BASE
 const PX = [1, 1.25, 1.8], F = field(5);

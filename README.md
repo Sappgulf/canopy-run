@@ -1,56 +1,44 @@
 # Canopy Run
 
-Canopy Run is a self-contained canvas platformer about Mara sprinting through three pulp-adventure jungle routes. It is intentionally small: one HTML entry point, generated art sheets, data-driven route definitions, and no runtime framework or server dependency.
+A moonlit platformer for the browser. You run a black jaguar with glowing markings through seven jungle trails: run, jump, slide, swing, kick off walls, bounce on caps and outrun a stone idol.
 
-## Run locally
+Play it at [austinmadeit.com/demos/canopy-run](https://austinmadeit.com/demos/canopy-run/).
 
-```sh
-python3 -m http.server 5183 --bind 127.0.0.1
-```
+## Play
 
-Open <http://127.0.0.1:5183> in a browser. The game must be served over HTTP so the generated PNG assets load consistently.
+| | Keys | Touch | Game pad |
+| --- | --- | --- | --- |
+| Run | Arrows or A and D | Left and right buttons | Stick or cross |
+| Jump, hold to go higher | Space, Up, W, Z or K | Jump | A or Y |
+| Slide | Down, S, X or Shift | Slide | B, Down or a right shoulder button |
+| Pause, start again, mute, full screen | Esc or P, R, M, F | Pause button | Start |
 
-## Controls
+Glowing markings mean one hit is still free. A sun stone gives them back. Each trail hides three sun shards, and nine of them open the last trail. Best runs come back as a ghost to race.
 
-- `A/D` or `←/→`: run
-- `W/↑/Space`: jump
-- `↑/↓` near a vine: climb
-- `↓` while grounded: slide/roll
-- `Tab`: open the paused field map; nearby secrets and used shortcuts are charted there
-- `P`: pause
-- `M`: mute or enable sound
-- `Enter`, `Space` or `R`: start, or go back to the latest checkpoint after a loss
-- `N`: start the route over from the pause or result screen
-- `1` / `2` / `3`, or tap a card on the title screen: choose a route
-- Hold jump longer to jump higher; land on a snake to stomp it
-- `F`: fullscreen
+## How it is made
 
-You have three hearts. Thorns, snakes, falling fruit and the river cost one each, and every checkpoint fills them back up. Supply crates are solid: stand on them, or slide through one to open it.
+No engine, no build step and no libraries in the game. `index.html` loads the modules in `src/`.
 
-Route 3, Temple Depths, is the long one: real river gaps, moving platforms, two bridges that give way and patrolling snakes.
+- `src/sim.js` holds the rules at 120 steps a second. It has no clock and no chance in it, so the same buttons always give the same run.
+- `src/trails.js` lays out the trails with the small kit in `src/build.js`.
+- `src/view.js`, `src/scene.js` and `src/cat.js` draw the picture on a 2D canvas.
+- `src/sound.js` makes the music and every sound from oscillators and noise.
+- `art/` makes the pictures: a small sculptor (`sdf.mjs`) for the jaguar and the creatures, and a lit painter (`lit.mjs`) for the jungle. The results are the sheets in `assets/`.
 
-The first two routes include an optional cave cut. Route 1 has the Sunken Shrine Cut, which grants a short Shrine blessing for faster running; Route 2 has the Root-Cut Shortcut, which grants a brief Rootwind damage ward. Press `↓` while standing at a cave mouth; once used, it appears on the `Tab` field map alongside route landmarks.
+All art, music and sound were made for this game. There are no outside assets or fonts.
 
-## Test
+## Work on it
 
-Run the deterministic browser smoke test from the repository root:
+Serve the folder with any static server, for example `python3 -m http.server`, and open `index.html`.
+
+The tools need Node 22 and `@napi-rs/canvas`:
 
 ```sh
-./tests/smoke.sh
+npm test                      # every trail can be finished, and every shard reached
+node art/make-jaguar.mjs      # sculpt the jaguar again (also: creatures, world, backdrop)
+node art/tables.mjs           # then collect the sheet layouts for the game
+node tools/shot.mjs 2 3,8,14  # pictures from trail 2 at 3, 8 and 14 seconds
+node tools/site.mjs ../austinmadeit-site/public/demos/canopy-run
 ```
 
-The script starts a temporary loopback server, drives the bundled Playwright client, captures a screenshot and state JSON in `output/web-game/repo-smoke/`, and fails on browser console/page errors. Set `WEB_GAME_CLIENT_PATH` if the bundled client lives somewhere else.
-
-The full manual acceptance matrix is in [`tests/playtest-matrix.md`](tests/playtest-matrix.md). It covers both route wins, checkpoint respawn, bridge collapse, the shortcut, pause/mute, relic gating, and visual inspection.
-
-## Project map
-
-- [`index.html`](index.html): game loop, route data, physics, rendering, audio, and deterministic test hooks.
-- [`assets/`](assets/): keyed PNG atlases and generated source sheets.
-- [`asset-bible.md`](asset-bible.md): asset manifest, frame maps, use cases, and authoring rules.
-- [`progress.md`](progress.md): implementation history and validation notes.
-- [`tests/`](tests/): repeatable smoke actions and the guided playtest checklist.
-
-## Deploy
-
-This is a static site. Deploy the repository root as the Vercel project root with no build command and no output directory. The production deployment should include `index.html` and the complete `assets/` folder.
+The first Canopy Run, with Mara the explorer, is kept at the tag `mara-original`.

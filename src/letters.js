@@ -48,6 +48,14 @@ export function letters(g, text, x, y, size, color, { weight = 1, edge = 0, edge
   if (edge) pass(edge, edgeColor);
   pass(0, color);
 }
+/** The same letters cut like claw marks: every stroke swells, then runs out to a point. For the title. */
+export function claws(g, text, x, y, size, color, { weight = 1, track = 1.5, grow = 0 } = {}) {
+  const u = size / 6; let cx = x, n = 0; g.fillStyle = color;
+  for (const ch of String(text).toUpperCase()) { if (ch === ' ') { cx += (SPACE + track) * u; continue; } const gl = strokes[ch];
+    for (const st of gl.s) { n++; const P = [], m = st.length - 1, a = st[0], b = st[m], ext = (p, q, k) => [p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k], closed = Math.hypot(a[0] - b[0], a[1] - b[1]) < .7; const L = closed ? st : [ext(a, st[1], .9), ...st, ext(b, st[m - 1], 1.5)]; for (const p of L) P.push([cx + p[0] * u * .94, y + p[1] * u]); const w = 1.16 * weight * u; fillPts(g, ribbon(P, q => w * (.1 + .98 * Math.sin(Math.PI * Math.min(1, Math.max(0, q * .93 + .035))) ** .62) + grow * 2), color); }
+    cx += (gl.w * .94 + track) * u; }
+  return cx - track * u - x;
+}
 const cache = new Map();
 /** Cached text for everything drawn each frame. align: 0 left, .5 centre, 1 right. */
 export function label(g, text, x, y, size, color, { align = 0, scale = 2, edge = 0, edgeColor = '#161632', weight = 1, alpha = 1 } = {}) {

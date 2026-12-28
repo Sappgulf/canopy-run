@@ -114,13 +114,13 @@ function stormBridge() {
   bridge(5, 64).row(-280, -16, 5, 54); L.run(150).check(-80);
   bridge(7, 74, -20).foe('bat', -240, { dy: -46, ry: 20 }).row(-440, -30, 4, 60); L.run(170).foe('seed', -40, { T: 2.2, reach: 300 });
   // zip line
-  L.run(120).plat(-70, -76, 70, { kind: 'stone' }).sign(-160, 'swing', 'JUMP TO THE ROPE').gap(620, 170).zip(-620, -290, -30, -96, 26).fruit([-480, -182], [-410, -156], [-340, -132], [-270, -110], [-200, -92]);
+  L.run(120).plat(-70, -76, 70, { kind: 'stone' }).sign(-118, 'swing', 'JUMP TO THE ROPE').gap(620, 170).zip(-620, -290, -30, -96, 26).fruit([-480, -182], [-410, -156], [-340, -132], [-270, -110], [-200, -92]);
   L.run(200).check(-120).decor('rock', -40, 1);
   // coconuts
   L.run(260).rock(-190, -170).rock(-100, -170).rock(-20, -170).row(-210, -20, 6, 36);
-  L.gap(140, -50).run(120).foe('snake', -30, { phase: .8 });
+  L.gap(140, -50).run(200).foe('snake', -110, { phase: .8 });
   // wind at her back carries long jumps
-  L.sign(-100, 'jump', 'RIDE THE GUST').gap(340).wind(-360, -230, 380, 330, { vx: 420 }).arc(-330, -50, 310, 80, 8).run(160).check(-60);
+  L.sign(-34, 'jump', 'RIDE THE GUST').gap(245).wind(-265, -230, 285, 330, { vx: 420 }).arc(-235, -50, 215, 80, 6).run(160).check(-60);
   bridge(4, 70).foe('bat', -140, { dy: -54, ry: 26 }); L.run(90).plat(-60, -84, 74, { kind: 'stone' }).plat(40, -164, 74, { kind: 'stone' }).shard(78, -200);
   bridge(5, 76, 30).row(-330, -46, 5, 60); L.run(180).foe('beetle', -90, { range: 110 }).foe('seed', -24, { T: 1.9, reach: 260 });
   // double zip with a leap between
@@ -130,7 +130,7 @@ function stormBridge() {
   // the long bridge, falling behind her
   bridge(11, 72, -30).foe('bat', -560, { dy: -20, ry: 24 }).foe('bat', -280, { dy: -36, ry: 24, phase: 1.2 }).row(-740, 0, 9, 74);
   L.run(140).check(-70).run(120).rock(-90, -180).foe('snake', 10, { phase: .2 }).run(90);
-  L.slope(260, 140).trail(-240, 210, 6).run(70).gap(300).wind(-300, -200, 300, 300, { vx: 380 }).arc(-290, -50, 280, 80, 7);
+  L.slope(260, 140).trail(-240, 210, 6).run(70).gap(245).wind(-245, -200, 245, 300, { vx: 400 }).arc(-235, -50, 225, 80, 6);
   L.run(120).plat(-90, -92, 66, { kind: 'stone' }).plat(-180, -176, 66, { kind: 'stone' }).shard(-146, -214).run(200).goal(-80).run(260);
   return L.done();
 }
@@ -146,7 +146,7 @@ function sunTemple() {
   L.gap(110).plat(-88, 0, 66, { kind: 'stone', move: { dx: 0, dy: -80, T: 3 } }).step(-90).run(200).row(-150, -24, 4).foe('crusher', -90, { dy: -112, w: 58, h: 52, drop: 112, T: 2.6 });
   L.run(120).check(-50);
   // pendulums over a pit
-  L.gap(360).plat(-300, 0, 66, { kind: 'stone' }).plat(-170, 0, 66, { kind: 'stone' }).foe('pendulum', -200, { dy: -220, len: 176, T: 2.7 }).foe('pendulum', -76, { dy: -220, len: 176, T: 2.7, phase: .9 }).row(-292, -24, 2).row(-160, -24, 2);
+  L.gap(350).plat(-296, 0, 70, { kind: 'stone' }).plat(-168, 0, 70, { kind: 'stone' }).foe('pendulum', -198, { dy: -220, len: 176, T: 2.7, arc: .85 }).foe('pendulum', -52, { dy: -220, len: 176, T: 2.7, phase: .9, arc: .85 }).row(-288, -24, 2).row(-158, -24, 2);
   L.run(150);
   // deep shaft down, then up again with a shard on the way
   L.step(230).run(230).block(-150, -330, 34, 250, { glyph: 3 }).foe('beetle', -70, { range: 110 }).check(-190).fruit([-190, -200], [-190, -150], [-190, -100]);
@@ -158,8 +158,8 @@ function sunTemple() {
   L.run(180).barrier(-60, 62, 28).run(100);
   // zigzag climb between three walls
   L.step(-150).run(16).block(-96, -140, 30, 200).run(120).step(-150).run(16).block(-104, -140, 30, 210, { glyph: 4 }).fruit([-60, 100], [-60, 50], [-60, 0]).run(170).shard(-136, -156).plat(-170, -112, 60, { kind: 'stone' }).check(-40);
-  L.gap(420).foe('pendulum', -315, { dy: -250, len: 190, T: 2.6 }).foe('pendulum', -105, { dy: -250, len: 190, T: 2.6, phase: 1.3 }).plat(-245, 4, 74, { kind: 'stone' }).arc(-390, -40, 120, 40, 4).arc(-150, -40, 120, 40, 4).vine(-420, -900, 10);
-  L.run(220).foe('flame', -150, { T: 3 }).foe('flame', -40, { T: 3, phase: -.35 }).run(60);
+  L.gap(370).foe('pendulum', -295, { dy: -250, len: 190, T: 2.6, arc: .9 }).foe('pendulum', -72, { dy: -250, len: 190, T: 2.6, phase: 1.3, arc: .9 }).plat(-222, 0, 76, { kind: 'stone' }).arc(-350, -40, 110, 40, 4).arc(-130, -40, 110, 40, 4);
+  L.run(220).foe('flame', -140, { T: 3.2, h: 62 }).foe('flame', -36, { T: 3.2, phase: -.3, h: 62 }).run(60);
   L.gap(200, 40).plat(-140, 10, 70, { kind: 'stone', move: { dx: 0, dy: -110, T: 3.2 } }).plat(-20, -150, 76, { kind: 'stone' }).shard(20, -186);
   L.run(380).goal(-110).run(240);
   return L.done();
@@ -182,12 +182,12 @@ function idolWakes() {
   for (let i = 0; i < 7; i++) L.gap(76).plat(-67, 0, 58, { kind: 'plank', crumble: 1 }); 
   L.d.spans = L.d.spans.filter(s => s.pts.length > 1); L.open(); L.row(-500, -30, 7, 72);
   L.run(180).plat(-90, -86, 80).plat(20, -160, 76).shard(58, -196).run(80);
-  L.slope(340, 170).trail(-320, 290, 8).run(70).gap(270, -10).arc(-275, -50, 280, 80, 8);
+  L.slope(340, 170).trail(-320, 290, 8).run(70).gap(235, -10).arc(-240, -50, 245, 70, 7);
   L.run(180).barrier(-90).gap(130, -30).run(100).foe('beetle', -50, { range: 40 }).gap(130, -30).run(180).check(-90);
   L.run(140).drum(-30).step(-140).run(160).shard(-180, -96).gap(300).zip(-330, -120, -20, -60, 18).run(180).foe('beetle', -80, { range: 60 });
   L.slope(300, 140).trail(-280, 250, 7).run(60).gap(260).vine(-120, -240, 178).run(160).block(-110, -88, 80, 62, { look: 'log' });
   L.gap(140, 0).run(120).thorns(-76, 40).gap(140, -30).run(200).shard(-90, -118).check(-150);
-  L.slope(360, 190).trail(-340, 310, 9).run(70).gap(300, 20).arc(-300, -50, 300, 90, 9).run(180);
+  L.slope(360, 190).trail(-340, 310, 9).run(70).gap(245, 20).arc(-245, -50, 245, 80, 8).run(180);
   L.d.chase = { from, to: L.x - 20, lead: 430, speed: 214, r: 92 };
   L.gap(150, 60).run(420).goal(-120).run(260);
   return L.done();
@@ -197,10 +197,10 @@ function overClouds() {
   const L = new Trail({ id: 'over-clouds', name: 'Over the Clouds', theme: 'sky', line: 'Every move you know, one long breath.' });
   L.start = [80, 300];
   L.run(280).row(-150, -24, 4);
-  L.slope(260, 110).trail(-240, 210, 6).run(60).gap(270, -10).arc(-275, -50, 280, 80, 7);
+  L.slope(260, 110).trail(-240, 210, 6).run(60).gap(235, -10).arc(-240, -50, 245, 70, 7);
   L.run(110).drum(-40).gap(260, -90).vine(-120, -210, 180).fruit([-215, -20], [-190, -60], [-160, -84]).run(130).check(-60);
   L.gap(400, 40).foe('bat', -310, { dy: -40, ry: 10 }).foe('bat', -200, { dy: -60, ry: 12, phase: .7 }).foe('bat', -90, { dy: -40, ry: 10, phase: 1.4 }).plat(-345, 30, 60).fruit([-310, -110], [-200, -130], [-90, -110]);
-  L.run(150).foe('frog', -70, { hop: 90 }).step(-190).run(16).block(-112, -190, 30, 240, { look: 'log' }).fruit([-50, 120], [-50, 70], [-50, 20]).run(170).check(-90);
+  L.run(150).foe('frog', -70, { hop: 90 }).step(-190).run(16).block(-112, -190, 30, 240, { glyph: 2 }).fruit([-50, 120], [-50, 70], [-50, 20]).run(170).check(-90);
   L.gap(560, 120).zip(-560, -240, -60, -100, 24).fruit([-420, -140], [-350, -124], [-280, -108], [-210, -94]).shard(-150, -210).plat(-190, -170, 76);
   L.run(140).foe('seed', -30, { T: 1.9 }).gap(330).wind(-330, -330, 320, 430, { vy: -140 }).arc(-300, -70, 270, 60, 7).foe('bat', -160, { dy: -70, ry: 30 });
   L.run(120).check(-60).slope(240, 110).run(50).gap(260, -20).drum(-110, { dy: 50 }).arc(-240, -50, 220, 90, 6).run(100).thorns(-60, 40);
@@ -208,7 +208,7 @@ function overClouds() {
   L.d.spans = L.d.spans.filter(s => s.pts.length > 1); L.open();
   L.run(140).check(-70).gap(480, 0).vine(-370, -250, 180).vine(-150, -250, 180).foe('bat', -260, { dy: -130, ry: 20 }).shard(-260, -190).fruit([-330, -110], [-110, -110]);
   L.run(120).gap(300).foe('pendulum', -150, { dy: -240, len: 180, T: 2.6 }).plat(-185, 0, 70, { kind: 'turf' }).run(130).drum(-30).step(-180).run(150).check(-60);
-  L.run(80).block(-70, -88, 90, 62, { look: 'log' }).run(60).slope(320, 170).trail(-300, 270, 8).run(60).gap(290, 0).arc(-290, -50, 290, 90, 8);
+  L.run(80).block(-70, -88, 90, 62, { look: 'log' }).run(60).slope(320, 170).trail(-300, 270, 8).run(60).gap(240, 0).arc(-240, -50, 240, 80, 7);
   L.run(150).barrier(-70).run(60).plat(-60, -84, 70).plat(30, -164, 70).shard(64, -200).gap(230, -20).vine(-110, -250, 180).run(300).goal(-90).run(240);
   return L.done();
 }

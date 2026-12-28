@@ -213,7 +213,7 @@ export class Run {
     const s = this.s, L = this.level, h = this.height();
     if (!d && !push) return;
     const ox = s.x; s.x += d;
-    const hit = (nx, dir) => { s.x = nx; if (Math.sign(s.vx) === dir) { s.vx = 0; } s.wallDir = dir; if (!s.ground && (push === dir || s.lock > 0)) { s.wall = push === dir ? dir : 0; s.wallCoy = .11; } if (s.sliding) s.sliding = this.blockedAbove(s.x, s.y) ? s.sliding : 0; };
+    const hit = (nx, dir) => { s.x = nx; if (Math.sign(s.vx) === dir) { s.vx = 0; } s.wallDir = dir; if (!s.ground) { s.wall = push === dir ? dir : 0; s.wallCoy = .11; } if (s.sliding) s.sliding = this.blockedAbove(s.x, s.y) ? s.sliding : 0; };
     for (const g of L.spans) {
       if (g.x0 > s.x + 30 || g.x1 < s.x - 30) continue;
       if (ox <= g.x0 && s.x + K.hw > g.x0 && s.x < g.x1) { const top = g.pts[0][1]; if (s.y > top + 9 && s.y - h < g.bottom) { if (s.y < top + 15 && s.vy >= 0 && !s.ground) { s.y = top; } else hit(g.x0 - K.hw, 1); } }

@@ -1,0 +1,3 @@
+import { TRAILS } from '../src/trails.js'; const L = TRAILS[+process.argv[2]](), x = +process.argv[3], w = +(process.argv[4] || 500), R = Math.round, on = a => a > x - w && a < x + w;
+for (const s of L.spans) if (s.x1 > x - w && s.x0 < x + w) console.log('ground', R(s.x0), R(s.pts[0][1]), '->', R(s.x1), R(s.pts.at(-1)[1]));
+for (const [n, l] of Object.entries({ plat: L.plats, block: L.blocks, barrier: L.barriers, vine: L.vines, zip: L.zips.map(z => ({ x: z.x0, ...z })), drum: L.bouncers, wind: L.winds, foe: L.foes, thorns: L.thorns, rock: L.rocks, check: L.checks, shard: L.shards.map(s => ({ x: s[0], y: s[1] })) })) for (const q of l) if (on(q.x)) console.log(n, JSON.stringify(q)); if (L.chase) console.log(L.chase);
