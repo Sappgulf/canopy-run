@@ -37,6 +37,7 @@ The tools need Node 22 and `@napi-rs/canvas`:
 ```sh
 npm test                      # every trail can be finished, and every shard reached
 node art/make-jaguar.mjs      # sculpt the jaguar again (also: creatures, world, backdrop)
+python3 art/soften.py         # after world: ragged fern tips (needs Pillow)
 node art/tables.mjs           # then collect the sheet layouts for the game
 node tools/shot.mjs 2 3,8,14  # pictures from trail 2 at 3, 8 and 14 seconds
 node tools/site.mjs ../austinmadeit-site/public/demos/canopy-run
