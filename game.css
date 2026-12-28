@@ -48,7 +48,7 @@ kbd { display: inline-block; min-width: 1.7em; margin-right: .3em; padding: .08e
 #trails .shards { grid-column: 2; grid-row: 1 / 3; align-self: end; }
 #trails .medal { position: absolute; top: .6rem; right: .6rem; }
 #trails [disabled] { cursor: default; } #trails [disabled] img { filter: grayscale(.8) brightness(.35); } #trails [disabled]:hover { border-color: var(--line); }
-.shards { display: inline-flex; gap: 5px; } .shards i, #h-shards i { width: 9px; height: 14px; clip-path: polygon(50% 0, 100% 36%, 74% 86%, 50% 100%, 26% 86%, 0 36%); background: rgba(233, 255, 248, .26); } .shards i.on, #h-shards i.on { background: linear-gradient(120deg, #fff0b4, #ffa52a); }
+.shards { display: inline-flex; gap: 5px; } .shards i, #h-shards i { width: 9px; height: 14px; clip-path: polygon(50% 0, 100% 36%, 74% 86%, 50% 100%, 26% 86%, 0 36%); background: rgba(233, 255, 248, .26); } .shards i.pearl, #h-shards i.pearl { width: 11px; height: 11px; clip-path: none; border-radius: 50%; align-self: center; } .shards i.pearl.on, #h-shards i.pearl.on { background: radial-gradient(circle at 35% 32%, #fff, #a9cfff 70%); box-shadow: 0 0 8px #9fd4ff; } [data-hunt] #h-shards { visibility: hidden; } .shards i.on:not(.pearl), #h-shards i.on:not(.pearl) { background: linear-gradient(120deg, #fff0b4, #ffa52a); }
 .medal { display: inline-block; padding: .1rem .6rem; border-radius: 99px; font-size: .78rem; font-weight: 700; letter-spacing: .03em; color: #22160a; } .medal.gold { background: #ffc956; } .medal.silver { background: #cfe0ea; } .medal.bronze { background: #dc9660; } .medal.moon { background: linear-gradient(120deg, #fff, #9fd9ff); box-shadow: 0 0 16px rgba(190, 230, 255, .7); }
 
 /* ---------- her moves and coats ---------- */

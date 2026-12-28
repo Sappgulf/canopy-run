@@ -15,7 +15,7 @@ export class Scene {
   busy(x, m = 0) { const L = this.L; return L.thorns.some(z => x > z.x - 34 - m && x < z.x + z.w + 34 + m) || L.bouncers.some(z => Math.abs(z.x - x) < 56 + m) || L.checks.some(z => Math.abs(z.x - x) < 48 + m) || L.blocks.some(b => x > b.x - 34 - m && x < b.x + b.w + 34 + m) || L.barriers.some(b => Math.abs(b.x - x) < 50 + m) || L.foes.some(f => ['snake', 'seed', 'dart', 'flame', 'crusher'].includes(f.type) && Math.abs(f.x - x) < 66 + m) || L.rocks.some(f => Math.abs(f.x - x) < 26) || Math.abs(L.goal[0] + 20 - x) < 110 + m; }
   sow() {
     const L = this.L, T = this.T, r = rng((L.width * 7 | 0) + L.id.length), LAMP = { capA: '#48f0d0', capB: '#ff7ad0', capC: '#9a7aff' };
-    const soft = T.kind === 'temple' ? ['fern2', 'tuft1', 'tuft1'] : T.kind === 'river' ? ['reeds1', 'fern1', 'fern2', 'broad1', 'monstera2', 'tuft1'] : T.kind === 'ember' ? ['fern2', 'tuft1', 'tuft1', 'fern3'] : ['fern1', 'fern2', 'fern3', 'broad1', 'broad2', 'monstera1', 'monstera2', 'tuft1', 'bloom1'];
+    const soft = T.kind === 'temple' || T.kind === 'crystal' ? ['fern2', 'tuft1', 'tuft1'] : T.kind === 'river' ? ['reeds1', 'fern1', 'fern2', 'broad1', 'monstera2', 'tuft1'] : T.kind === 'ember' ? ['fern2', 'tuft1', 'tuft1', 'fern3'] : ['fern1', 'fern2', 'fern3', 'broad1', 'broad2', 'monstera1', 'monstera2', 'tuft1', 'bloom1'];
     for (const s of L.spans) {
       const stone = s.style === 'stone'; let glowAt = s.x0 + r.range(30, 150);
       for (let x = s.x0 + 24; x < s.x1 - 22; x += r.range(34, 120) * (stone ? 2 : 1)) {

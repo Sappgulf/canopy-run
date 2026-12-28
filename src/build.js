@@ -4,7 +4,7 @@ import { Level } from './sim.js';
 
 export class Trail {
   constructor(info) {
-    this.d = { ...info, spans: [], plats: [], blocks: [], barriers: [], vines: [], zips: [], bouncers: [], winds: [], foes: [], thorns: [], rocks: [], fruit: [], shards: [], checks: [], decor: [], signs: [], deathY: 760, minX: 0, start: [70, 300] };
+    this.d = { ...info, spans: [], plats: [], blocks: [], barriers: [], vines: [], zips: [], bouncers: [], winds: [], foes: [], thorns: [], rocks: [], fruit: [], shards: [], pearls: [], checks: [], decor: [], signs: [], deathY: 760, minX: 0, start: [70, 300] };
     this.x = 0; this.y = 300; this.style = info.style || 'moss'; this.open();
   }
   open() { this.span = { pts: [[this.x, this.y]], bottom: 9999, style: this.style }; this.d.spans.push(this.span); return this; }
@@ -33,6 +33,7 @@ export class Trail {
   /** Fruit that follows the shape of the ground just laid. */
   trail(dx, w, n = 5, h = 20) { for (let i = 0; i < n; i++) this.d.fruit.push([this.x + dx + w * i / (n - 1), null, h]); return this; }
   shard(dx, dy) { this.d.shards.push([this.x + dx, this.y + dy]); return this; }
+  pearl(dx, dy) { this.d.pearls.push([this.x + dx, this.y + dy]); return this; }
   check(dx = 0) { this.d.checks.push({ x: this.x + dx, y: this.y }); return this; }
   sign(dx, keys, text) { this.d.signs.push({ x: this.x + dx, y: this.y, keys, text }); return this; }
   decor(kind, dx, s = 1, o = {}) { this.d.decor.push({ kind, x: this.x + dx, y: this.y, s, ...o }); return this; }

@@ -10,7 +10,7 @@ export const TUNE = {
   slide: 345, slideFriction: 300, slideTime: .62, slideJump: 492, slideMax: 470,
   wallSlide: 92, wallX: 262, wallY: 505, wallLock: .15,
   bounce: 770, stomp: 400, stompHeld: 590,
-  leap: 455, dive: 700, diveMax: 860, diveSlide: 390, rush: 300, rushTime: 5, rushSeed: .055, rushFade: .035,
+  leap: 455, dive: 700, diveMax: 860, diveSlide: 390, rush: 300, rushTime: 5, rushLong: 8, rushSeed: .055, rushFade: .035,
   hw: 11, tall: 32, low: 18,
 };
 const K = TUNE;
@@ -30,7 +30,7 @@ export function platformAt(p, t) {
 export function foeAt(e, t, level) {
   const q = t + (e.phase || 0);
   switch (e.type) {
-    case 'beetle': { const T = 2 * e.range / (e.speed || 52), k = tri(q, T), x = e.x + (k - .5) * e.range; return { x, y: level.groundY(x, e.y), dir: cyc(q, T) < T / 2 ? 1 : -1, w: 17, h: 22, bite: true, stomp: true }; }
+    case 'beetle': { const T = 2 * e.range / (e.speed || 52), k = tri(q, T), x = e.x + (k - .5) * e.range; return { x, y: e.shelf ? e.y : level.groundY(x, e.y), dir: cyc(q, T) < T / 2 ? 1 : -1, w: 17, h: 22, bite: true, stomp: true }; }
     case 'snake': {
       const c = cyc(q, 2.6), rear = clamp((c - 1.3) / .45), out = c > 1.75 ? Math.sin(clamp((c - 1.75) / .5) * Math.PI) : 0;
       return { x: e.x, y: e.y, dir: e.dir || -1, rear: c > 1.3 && c < 2.25 ? rear : 0, out, w: 17, h: 26 + rear * 6, bite: true, stomp: out < .15, reach: out * 46 };
@@ -56,6 +56,14 @@ export class Level {
     Object.assign(this, data);
     for (const s of this.spans) { s.x0 = s.pts[0][0]; s.x1 = s.pts[s.pts.length - 1][0]; }
   }
+  /** What stands near x, as lists of indexes in their own order. Long trails stay as quick as short ones. */
+  near(x) {
+    const C = 256, k = Math.floor(x / C), N = this._cells || (this._cells = new Map()); let c = N.get(k); if (c) return c; const a = k * C, b = a + C; c = {};
+    const put = (n, lo, hi) => { c[n] = []; this[n].forEach((q, i) => { if (hi(q) > a && lo(q) < b) c[n].push(i); }); };
+    put('spans', q => q.x0 - 60, q => q.x1 + 60); put('plats', q => q.x + Math.min(0, q.move?.dx || 0) - 60, q => q.x + q.w + Math.max(0, q.move?.dx || 0) + 60); put('foes', q => q.x - 530, q => q.x + 530);
+    for (const n of ['blocks', 'barriers', 'thorns', 'winds']) put(n, q => q.x - 70, q => q.x + q.w + 70); put('fruit', q => q[0] - 100, q => q[0] + 100); put('bouncers', q => q.x - 80, q => q.x + 80); put('vines', q => q.x - q.len - 9, q => q.x + q.len + 9); put('zips', q => Math.min(q.x0, q.x1) - 60, q => Math.max(q.x0, q.x1) + 60);
+    N.set(k, c); return c;
+  }
   topOf(s, x) {
     const p = s.pts;
     if (x <= s.x0) return p[0][1];
@@ -65,7 +73,7 @@ export class Level {
     return lerp(p[a][1], p[b][1], (x - p[a][0]) / (p[b][0] - p[a][0] || 1));
   }
   slopeOf(s, x) { return (this.topOf(s, x + 3) - this.topOf(s, x - 3)) / 6; }
-  groundY(x, fallback = 0) { for (const s of this.spans) if (x >= s.x0 && x <= s.x1) return this.topOf(s, x); return fallback; }
+  groundY(x, fallback = 0) { for (const i of this.near(x).spans) { const s = this.spans[i]; if (x >= s.x0 && x <= s.x1) return this.topOf(s, x); } return fallback; }
 }
 
 /* ---------- the run ---------- */
@@ -77,22 +85,22 @@ export function newState(level) {
     leapt: 0, dive: 0, rush: 0, rushT: 0,
     ward: 1, safe: 0, mode: 'play', dead: 0, cp: -1, deaths: 0, hits: 0, wind: 0,
     foes: new Array(level.foes.length).fill(0), broken: new Array(level.barriers.length).fill(0), crumble: new Array(level.plats.length).fill(0),
-    swing: level.vines.flatMap(() => [0, 0]), rocks: new Array(level.rocks.length).fill(-1), fruit: new Array(level.fruit.length).fill(0), shards: [0, 0, 0], got: 0, chase: null, squish: new Array(level.bouncers.length).fill(0),
+    swing: level.vines.flatMap(() => [0, 0]), rocks: new Array(level.rocks.length).fill(-1), fruit: new Array(level.fruit.length).fill(0), shards: [0, 0, 0], pearls: level.pearls.map(() => 0), got: 0, chase: null, squish: new Array(level.bouncers.length).fill(0),
   };
 }
-const ARR = ['foes', 'broken', 'crumble', 'swing', 'rocks', 'fruit', 'shards', 'squish'];
+const ARR = ['foes', 'broken', 'crumble', 'swing', 'rocks', 'fruit', 'shards', 'pearls', 'squish'];
 export function cloneState(s) { const o = { ...s }; for (const k of ARR) o[k] = s[k].slice(); if (s.chase) o.chase = { ...s.chase }; return o; }
 
 export class Run {
   /** gifts: the moves she has earned, any of leap, dive and rush. */
-  constructor(level, state, gifts = {}) { this.level = level; this.s = state || newState(level); this.events = []; this.gifts = gifts; }
+  constructor(level, state, gifts = {}) { this.level = level; this.s = state || newState(level); this.events = []; this.gifts = gifts; if (gifts.fur && !state) this.s.ward = 2; }
   emit(type, x, y, v) { if (this.events) this.events.push({ type, x, y, v }); }
 
   /** One tick. pad: {left, right, down, up, jump, jumpHit} */
   step(pad) {
     const s = this.s, L = this.level;
     s.px = s.x; s.py = s.y; s.t += DT;
-    if (s.mode === 'dead') { s.dead += DT; s.clock += DT; if (s.dead > .5) this.respawn(); return; }
+    if (s.mode === 'dead') { s.dead += DT; s.clock += DT; if (s.dead > .5 && !L.once) this.respawn(); return; }
     if (s.mode === 'win') { this.coast(); return; }
     s.clock += DT;
     for (const k of ['coyote', 'buffer', 'slideCool', 'wallCoy', 'lock', 'vineCool', 'safe']) if (s[k] > 0) s[k] = Math.max(0, s[k] - DT);
@@ -126,7 +134,7 @@ export class Run {
       if (s.chase) {
         const c = s.chase, gap = s.x - c.x;
         // It keeps pace: faster when far behind, never faster than a clean run when close.
-        const want = gap > 420 ? 330 : gap > 260 ? 252 : L.chase.speed;
+        const want = L.chase.ramp ? (gap > 620 ? 330 : Math.min(L.chase.top, L.chase.speed + L.chase.ramp * s.clock)) : gap > 420 ? 330 : gap > 260 ? 252 : L.chase.speed;
         c.v = approach(c.v, want, 260 * DT); c.x += c.v * DT;
         if (c.x > L.chase.to - 40) { c.v = 0; c.x = L.chase.to - 40; if (!c.done) { c.done = 1; this.emit('chaseend', c.x, s.y); } }
       }
@@ -186,10 +194,10 @@ export class Run {
       if (pad.down && s.vy > -60) grav *= 1.5;
       s.vy = Math.min(cap, s.vy + grav * DT);
       s.wind = 0;
-      for (const w of L.winds) if (s.x > w.x && s.x < w.x + w.w && s.y > w.y && s.y - 40 < w.y + w.h) {
+      for (const i of L.near(s.x).winds) { const w = L.winds[i]; if (s.x > w.x && s.x < w.x + w.w && s.y > w.y && s.y - 40 < w.y + w.h) {
         const on = !w.T || cyc(s.t + (w.phase || 0), w.T) < w.T * .6;
         if (on) { s.wind = 1; if (w.vy) s.vy = approach(s.vy, w.vy, 3600 * DT); if (w.vx) s.vx = approach(s.vx, w.vx, 900 * DT); }
-      }
+      } }
       if (s.wall && s.vy > K.wallSlide && !pad.down && !s.dive) s.vy = approach(s.vy, K.wallSlide, 5200 * DT);
     } else { s.vy = 0; s.wind = 0; }
     if (s.vy >= 0) s.jumping = false;
@@ -211,18 +219,18 @@ export class Run {
   /** Is there something to land on within d below her feet? Then a jump press waits for it. */
   floorNear(d) {
     const s = this.s, L = this.level; if (d <= 0) return false; const hit = y => y >= s.y - 3 && y <= s.y + d;
-    for (const g of L.spans) if (s.x > g.x0 - 8 && s.x < g.x1 + 8 && hit(L.topOf(g, s.x))) return true;
-    for (let i = 0; i < L.plats.length; i++) { const p = L.plats[i]; if (s.crumble[i] > .55 || Math.abs(p.x - s.x) > 400) continue; const a = platformAt(p, s.t); if (s.x > a[0] - 9 && s.x < a[0] + p.w + 9 && hit(a[1])) return true; }
+    const C = L.near(s.x); for (const i of C.spans) { const g = L.spans[i]; if (s.x > g.x0 - 8 && s.x < g.x1 + 8 && hit(L.topOf(g, s.x))) return true; }
+    for (const i of C.plats) { const p = L.plats[i]; if (s.crumble[i] > .55 || Math.abs(p.x - s.x) > 400) continue; const a = platformAt(p, s.t); if (s.x > a[0] - 9 && s.x < a[0] + p.w + 9 && hit(a[1])) return true; }
     for (const b of this.rects()) if (s.x > b.x - 9 && s.x < b.x + b.w + 9 && hit(b.y)) return true;
     return false;
   }
   /** The end of a dive: everything small nearby feels it. */
   slam() {
     const s = this.s, L = this.level; this.emit('slam', s.x, s.y);
-    for (let i = 0; i < L.foes.length; i++) if (!s.foes[i] && Math.abs(L.foes[i].x - s.x) < 400) { const f = foeAt(L.foes[i], s.t, L); if (f.bite && f.stomp && Math.abs(f.x - s.x) < 74 && Math.abs(f.y - s.y) < 44) { s.foes[i] = s.t; this.charge(.12); this.emit('stomp', f.x, f.y, L.foes[i].type); } }
+    for (const i of L.near(s.x).foes) if (!s.foes[i] && Math.abs(L.foes[i].x - s.x) < 400) { const f = foeAt(L.foes[i], s.t, L); if (f.bite && f.stomp && Math.abs(f.x - s.x) < 74 && Math.abs(f.y - s.y) < 44) { s.foes[i] = s.t; this.charge(.12); this.emit('stomp', f.x, f.y, L.foes[i].type); } }
   }
   /** Seeds and stomps wake the markings; when they are full she runs wild for a while. */
-  charge(n) { const s = this.s; if (!this.gifts.rush || s.rushT > 0) return; s.rush += n; if (s.rush >= 1) { s.rush = 1; s.rushT = K.rushTime; this.emit('rush', s.x, s.y); } }
+  charge(n) { const s = this.s; if (!this.gifts.rush || s.rushT > 0) return; s.rush += n; if (s.rush >= 1) { s.rush = 1; s.rushT = this.gifts.long ? K.rushLong : K.rushTime; this.emit('rush', s.x, s.y); } }
   height() { return this.s.sliding ? K.low : K.tall; }
   blockedAbove(x, y) {
     for (const b of this.rects()) if (x + K.hw - 1 > b.x && x - K.hw + 1 < b.x + b.w && y - K.tall < b.y + b.h && y - K.low >= b.y + b.h - 6) return true;
@@ -232,8 +240,8 @@ export class Run {
   rects() {
     const L = this.level, s = this.s, out = this._near || (this._near = []);
     out.length = 0;
-    for (const b of L.blocks) if (b.x < s.x + 60 && b.x + b.w > s.x - 60) out.push(b);
-    for (let i = 0; i < L.barriers.length; i++) { const b = L.barriers[i]; if (!s.broken[i] && b.x < s.x + 60 && b.x + b.w > s.x - 60) out.push(b); }
+    const C = L.near(s.x); for (const i of C.blocks) { const b = L.blocks[i]; if (b.x < s.x + 60 && b.x + b.w > s.x - 60) out.push(b); }
+    for (const i of C.barriers) { const b = L.barriers[i]; if (!s.broken[i] && b.x < s.x + 60 && b.x + b.w > s.x - 60) out.push(b); }
     return out;
   }
   moveX(d, push = 0) {
@@ -241,7 +249,7 @@ export class Run {
     if (!d && !push) return;
     const ox = s.x; s.x += d;
     const hit = (nx, dir) => { s.x = nx; if (Math.sign(s.vx) === dir) { s.vx = 0; } s.wallDir = dir; if (!s.ground) { s.wall = push === dir ? dir : 0; s.wallCoy = .11; } if (s.sliding) s.sliding = this.blockedAbove(s.x, s.y) ? s.sliding : 0; };
-    for (const g of L.spans) {
+    for (const gi of L.near(s.x).spans) { const g = L.spans[gi];
       if (g.x0 > s.x + 30 || g.x1 < s.x - 30) continue;
       if (ox <= g.x0 && s.x + K.hw > g.x0 && s.x < g.x1) { const top = g.pts[0][1]; if (s.y > top + 9 && s.y - h < g.bottom) { if (s.y < top + 15 && s.vy >= 0 && !s.ground) { s.y = top; } else hit(g.x0 - K.hw, 1); } }
       else if (ox >= g.x1 && s.x - K.hw < g.x1 && s.x > g.x0) { const top = g.pts[g.pts.length - 1][1]; if (s.y > top + 9 && s.y - h < g.bottom) { if (s.y < top + 15 && s.vy >= 0 && !s.ground) { s.y = top; } else hit(g.x1 + K.hw, -1); } }
@@ -270,7 +278,7 @@ export class Run {
       const stick = was && s.vy >= 0 && top - s.y < 9 && s.y - top < 12;
       if ((cross || stick) && (best === null || top < best)) { best = top; on = i; slope = sl; }
     };
-    for (const g of L.spans) {
+    for (const gi of L.near(s.x).spans) { const g = L.spans[gi];
       const cx = clamp(s.x, g.x0, g.x1);
       if (Math.abs(s.x - cx) > K.hw - 1.5) continue;
       const top = L.topOf(g, cx), pt = L.topOf(g, clamp(s.px, g.x0, g.x1));
@@ -278,7 +286,7 @@ export class Run {
       else consider(top, Math.max(top, pt), -1, L.slopeOf(g, cx));
       if (s.vy < 0 && g.bottom < 9e3 && oy - h >= g.bottom && s.y - h < g.bottom && s.x > g.x0 && s.x < g.x1) { s.y = g.bottom + h; s.vy = 0; }
     }
-    for (let i = 0; i < L.plats.length; i++) {
+    for (const i of L.near(s.x).plats) {
       const p = L.plats[i];
       if (s.crumble[i] > .55) continue;
       const a = platformAt(p, s.t);
@@ -296,7 +304,7 @@ export class Run {
         if (l < K.corner) s.x -= l; else if (r < K.corner) s.x += r; else { s.y = b.y + b.h + h; s.vy = 0; this.emit('bonk', s.x, s.y - h); }
       }
     }
-    for (const g of L.foes) if (g.type === 'croc') {
+    for (const gi of L.near(s.x).foes) if (L.foes[gi].type === 'croc') { const g = L.foes[gi];
       const f = foeAt(g, s.t, L); if (f.open < 1 && Math.abs(s.x - f.x) < f.w + 4) consider(f.y - f.h + 4, f.y - f.h + 6, -2, 0);
     }
     if (best !== null) { s.y = best; s.vy = 0; s.ground = true; s.on = on; s.slope = slope; if (on >= 0 && L.plats[on].crumble && !s.crumble[on]) { s.crumble[on] = DT; this.emit('crumble', s.x, s.y); } }
@@ -333,34 +341,35 @@ export class Run {
     const s = this.s, L = this.level, h = this.height(), hw = K.hw;
     if (s.vineCool <= 0 && s.vine < 0 && s.zip < 0 && !s.ground && !s.sliding) {
       const hy = s.y - 44;
-      for (let i = 0; i < L.vines.length; i++) {
+      for (const i of L.near(s.x).vines) {
         const v = L.vines[i]; if (Math.abs(v.x - s.x) > v.len) continue;
         const th = s.swing[i * 2], r = (hy - v.y) / Math.max(.2, Math.cos(th));
         if (r < 40 || r > v.len + 14) continue;
         const rx = v.x + Math.sin(th) * Math.min(r, v.len);
         if (Math.abs(rx - s.x) < 15) { s.leapt = s.dive = 0; s.vine = i; s.grip = Math.min(v.len, r); s.swing[i * 2 + 1] = clamp((s.vx * Math.cos(th) - s.vy * Math.sin(th) * .4) / Math.max(60, s.grip), -5, 5); s.jumping = false; s.wall = 0; this.emit('grab', rx, hy); return; }
       }
-      for (let i = 0; i < L.zips.length; i++) {
+      for (const i of L.near(s.x).zips) {
         const z = L.zips[i], k = (s.x - z.x0) / (z.x1 - z.x0); if (k < 0 || k > .9) continue;
         const y = lerp(z.y0, z.y1, k) + Math.sin(k * Math.PI) * z.sag, was = s.py - 44, now = hy;
         if (s.vy > -40 && was <= y + 6 && now >= y - 5 && now < y + 24) { s.leapt = s.dive = 0; s.zip = i; s.zipK = k; s.zipV = Math.max(150, Math.abs(s.vx)); this.emit('grab', s.x, y); return; }
       }
     }
-    for (let i = 0; i < L.bouncers.length; i++) {
+    const C = L.near(s.x); for (const i of C.bouncers) {
       const b = L.bouncers[i];
       if (s.vy > -10 && Math.abs(s.x - b.x) < b.w / 2 + 6 && s.y >= b.y - 2 && s.py <= b.y + 10) { s.y = b.y - 1; s.vy = -(b.power || K.bounce); s.ground = false; s.on = -1; s.jumping = false; s.sliding = 0; s.leapt = s.dive = 0; s.squish[i] = .5; s.coyote = 0; if (b.vx) s.vx = b.vx; this.emit('bounce', b.x, b.y); }
     }
-    for (let i = 0; i < L.fruit.length; i++) if (!s.fruit[i]) { const f = L.fruit[i], m = s.rushT > 0 ? 66 : 0; if (Math.abs(f[0] - s.x) < 22 + m && f[1] > s.y - h - 16 - m && f[1] < s.y + 12 + m) { s.fruit[i] = 1; s.got++; this.charge(K.rushSeed); this.emit('fruit', f[0], f[1], s.got); } }
+    for (const i of C.fruit) if (!s.fruit[i]) { const f = L.fruit[i], m = s.rushT > 0 ? 66 : 0; if (Math.abs(f[0] - s.x) < 22 + m && f[1] > s.y - h - 16 - m && f[1] < s.y + 12 + m) { s.fruit[i] = 1; s.got++; this.charge(K.rushSeed); this.emit('fruit', f[0], f[1], s.got); } }
     for (let i = 0; i < L.shards.length; i++) if (!s.shards[i]) { const f = L.shards[i]; if (Math.abs(f[0] - s.x) < 25 && f[1] > s.y - h - 20 && f[1] < s.y + 16) { s.shards[i] = 1; this.charge(.4); this.emit('shard', f[0], f[1], i); } }
-    for (let i = s.cp + 1; i < L.checks.length; i++) { const c = L.checks[i]; if (s.x > c.x - 14 && s.x < c.x + 90 && Math.abs(s.y - c.y) < 90) { s.cp = i; if (!s.ward) s.ward = 1; this.emit('check', c.x, c.y, i); } }
+    for (let i = 0; i < L.pearls.length; i++) if (!s.pearls[i]) { const f = L.pearls[i]; if (Math.abs(f[0] - s.x) < 25 && f[1] > s.y - h - 20 && f[1] < s.y + 16) { s.pearls[i] = 1; this.charge(1); this.emit('pearl', f[0], f[1], i); } }
+    for (let i = s.cp + 1; i < L.checks.length; i++) { const c = L.checks[i]; if (s.x > c.x - 14 && s.x < c.x + 90 && Math.abs(s.y - c.y) < 90) { s.cp = i; s.ward = Math.max(s.ward, this.gifts.fur ? 2 : 1); this.emit('check', c.x, c.y, i); } }
     if (s.x > L.goal[0] - 6 && Math.abs(s.y - L.goal[1]) < 140) { s.mode = 'win'; if (s.vine >= 0) s.vine = -1; this.emit('win', L.goal[0], L.goal[1]); return; }
     // ----- hurt
     if (s.y > L.deathY || (L.waterY && s.y > L.waterY + 14)) { if (L.waterY && s.y > L.waterY) this.emit('splash', s.x, L.waterY); return this.die(true); }
     if (s.chase && s.chase.x + L.chase.r > s.x - 4 && !s.chase.done) return this.die();
-    for (const z of L.thorns) if (s.x + hw - 3 > z.x && s.x - hw + 3 < z.x + z.w && s.y > z.y + 3 && s.y - h < z.y + z.h) { this.hurt(z.x + z.w / 2); break; }
+    for (const i of C.thorns) { const z = L.thorns[i]; if (s.x + hw - 3 > z.x && s.x - hw + 3 < z.x + z.w && s.y > z.y + 3 && s.y - h < z.y + z.h) { this.hurt(z.x + z.w / 2); break; } }
     if (s.mode !== 'play') return;
     for (let i = 0; i < L.rocks.length; i++) if (s.rocks[i] > .55) { const r = L.rocks[i], y = Math.min(r.floor, r.y + 650 * (s.rocks[i] - .55) ** 2); if (y < r.floor && Math.abs(s.x - r.x) < hw + 9 && y > s.y - h - 4 && y - 22 < s.y) this.hurt(r.x); }
-    for (let i = 0; i < L.foes.length; i++) {
+    for (const i of C.foes) {
       const e = L.foes[i];
       if (s.foes[i] || Math.abs(e.x - s.x) > 520) continue;
       const f = foeAt(e, s.t, L);
@@ -388,7 +397,7 @@ export class Run {
   respawn() {
     const s = this.s, L = this.level, c = s.cp >= 0 ? L.checks[s.cp] : null;
     const [x, y] = c ? [c.x + 10, c.y] : L.start;
-    Object.assign(s, { x, y, px: x, py: y, vx: 0, vy: 0, face: 1, ground: true, on: -1, slope: 0, sliding: 0, wall: 0, wallCoy: 0, lock: 0, vine: -1, zip: -1, mode: 'play', dead: 0, ward: 1, safe: .6, leapt: 0, dive: 0, rush: 0, rushT: 0, chase: null, buffer: 0, coyote: 0, carry: null });
+    Object.assign(s, { x, y, px: x, py: y, vx: 0, vy: 0, face: 1, ground: true, on: -1, slope: 0, sliding: 0, wall: 0, wallCoy: 0, lock: 0, vine: -1, zip: -1, mode: 'play', dead: 0, ward: this.gifts.fur ? 2 : 1, safe: .6, leapt: 0, dive: 0, rush: 0, rushT: 0, chase: null, buffer: 0, coyote: 0, carry: null });
     s.foes.fill(0); s.broken.fill(0); s.crumble.fill(0); s.swing.fill(0); s.rocks.fill(-1);
     this.emit('respawn', x, y);
   }

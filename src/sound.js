@@ -4,6 +4,7 @@ const hz = n => 440 * 2 ** ((n - 69) / 12);
 const SONGS = {
   dawn: { root: 45, scale: [0, 3, 5, 7, 10], bpm: 92, busy: .5, air: 'crickets', chords: [0, 0, 3, 5] }, river: { root: 43, scale: [0, 2, 3, 7, 9], bpm: 88, busy: .55, air: 'water', chords: [0, 5, 0, 3] },
   glow: { root: 48, scale: [0, 2, 4, 7, 11], bpm: 80, busy: .6, air: 'crickets', chords: [0, 4, 2, 4] }, storm: { root: 40, scale: [0, 2, 3, 5, 7, 8], bpm: 112, busy: .6, air: 'rain', chords: [0, 0, 5, 7] },
+  crystal: { root: 45, scale: [0, 2, 3, 7, 10], bpm: 92, busy: .5, air: 'crickets', chords: [0, 3, 5, 3] }, blood: { root: 36, scale: [0, 1, 3, 5, 6, 8], bpm: 124, busy: .8, air: 'crickets', chords: [0, 0, 1, 4] },
   temple: { root: 41, scale: [0, 1, 4, 5, 7, 8], bpm: 100, busy: .55, air: 'fire', chords: [0, 1, 0, 5] }, ember: { root: 38, scale: [0, 1, 3, 5, 7, 8], bpm: 138, busy: .85, air: 'fire', chords: [0, 0, 1, 3] },
   sky: { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 96, busy: .65, air: 'wind', chords: [0, 4, 5, 2] },
 };
@@ -53,6 +54,7 @@ export class Sound {
       case 'dive': this.noise(t, { f: 1900, d: .26, v: .2, slide: .3 }); this.tone(t, 420, { d: .22, v: .12, slide: .3 }); break;
       case 'slam': this.tone(t, 90, { d: .34, v: .5, slide: .4 }); this.noise(t, { f: 420, q: .4, d: .26, v: .4, slide: .4 }); this.pluck(t, 52, .16, this.fBus, .6); break;
       case 'rush': chime([64, 71, 76, 83, 88, 95], .05, .2); this.tone(t, 62, { type: 'sawtooth', a: .06, d: .9, v: .26, slide: 2, cut: 900 }); break;
+      case 'pearl': chime([76, 81, 88, 93, 100], .09, .2); this.tone(t, 330, { type: 'triangle', a: .02, d: 1.1, v: .16 }); break;
       case 'rushend': this.pluck(t, 71, .12, this.fBus, .5); this.pluck(t + .09, 64, .12, this.fBus, .7); break;
       case 'land': this.tone(t, 105, { d: .09, v: .24 * v, slide: .6 }); this.noise(t, { f: 420, d: .07, v: .14 * v }); break;
       case 'step': this.tone(t, 120 + n * 22, { d: .035, v: .07, slide: .6 }); this.noise(t, { f: 900, d: .025, v: .035 }); break;

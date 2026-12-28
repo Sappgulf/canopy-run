@@ -1,6 +1,6 @@
 # Canopy Run
 
-A moonlit platformer for the browser. You run a black jaguar with glowing markings through seven jungle trails: run, jump, slide, swing, kick off walls, bounce on caps and outrun a stone idol.
+A moonlit platformer for the browser. You run a black jaguar with glowing markings through nine jungle trails: run, jump, slide, swing, kick off walls, bounce on caps and outrun a stone idol. Sun shards teach her new moves, hidden moon pearls make her tougher, and the night hunt lays out a new trail every day.
 
 Play it at [austinmadeit.com/demos/canopy-run](https://austinmadeit.com/demos/canopy-run/).
 
@@ -20,7 +20,8 @@ Glowing markings mean one hit is still free. A sun stone gives them back. Each t
 No engine, no build step and no libraries in the game. `index.html` loads the modules in `src/`.
 
 - `src/sim.js` holds the rules at 120 steps a second. It has no clock and no chance in it, so the same buttons always give the same run.
-- `src/trails.js` lays out the trails with the small kit in `src/build.js`.
+- `src/trails.js` lays out the trails with the small kit in `src/build.js`. `src/stretches.js` holds pieces of trail that fit together in any order; the trails use them, and `src/hunt.js` strings them together from the date.
+- `src/growth.js` lists her moves and coats and what each one costs.
 - `src/view.js`, `src/scene.js` and `src/cat.js` draw the picture on a 2D canvas.
 - `src/sound.js` makes the music and every sound from oscillators and noise.
 - `art/` makes the pictures: a small sculptor (`sdf.mjs`) for the jaguar and the creatures, and a lit painter (`lit.mjs`) for the jungle. The results are the sheets in `assets/`.

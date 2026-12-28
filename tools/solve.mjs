@@ -4,7 +4,7 @@ const N = +(process.env.HOLD || 10); // ticks per decision (12 = a tenth of a se
 const MOVES = [
   { right: 1 }, { right: 1, jump: 1 }, { right: 1, down: 1 }, { right: 1, down: 1, jump: 1 }, {}, { left: 1 }, { left: 1, jump: 1 }, { jump: 1 }, { down: 1 },
 ];
-export function solve(level, { target = null, beam = 700, limit = 200, from = null, need = null, log = false, hurtOk = false } = {}) {
+export function solve(level, { target = null, beam = 700, limit = 200, from = null, need = null, log = false, hurtOk = false, gifts = {}, pearl = null } = {}) {
   const goal = target || level.goal;
   const first = from ? cloneState(from) : newState(level);
   const deaths0 = first.deaths, hits0 = first.hits;
@@ -22,13 +22,13 @@ export function solve(level, { target = null, beam = 700, limit = 200, from = nu
   for (let n = 0; n < maxLayers; n++) {
     const next = [];
     for (const node of layer) for (let mi = 0; mi < MOVES.length; mi++) {
-      const mv = MOVES[mi], run = new Run(level, cloneState(node.s)); run.events = null;
+      const mv = MOVES[mi], run = new Run(level, cloneState(node.s), gifts); run.events = null;
       let ok = true, done = false;
       for (let k = 0; k < N; k++) {
         run.step({ left: mv.left, right: mv.right, down: mv.down, jump: mv.jump, up: 0, jumpHit: k === 0 && mv.jump && !node.held });
         const q = run.s;
         if (q.mode === 'dead' || (!hurtOk && q.hits > hits0)) { ok = false; break; }
-        if (target ? (need !== null ? q.shards[need] : Math.hypot(q.x - goal[0], q.y - 20 - goal[1]) < 26) : q.mode === 'win') { done = true; break; }
+        if (target ? (pearl !== null ? q.pearls[pearl] : need !== null ? q.shards[need] : Math.hypot(q.x - goal[0], q.y - 20 - goal[1]) < 26) : q.mode === 'win') { done = true; break; }
       }
       if (!ok) continue;
       const q = run.s, nn = { s: q, m: mi, prev: node, held: mv.jump ? 1 : 0 };
