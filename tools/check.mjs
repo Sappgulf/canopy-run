@@ -1,6 +1,6 @@
 import { TRAILS } from '../src/trails.js';
 import { solve } from './solve.mjs';
-const only = process.argv[2];
+const only = process.argv[2]; const shards = process.argv[3] === 'shards';
 for (const [i, make] of TRAILS.entries()) {
   if (only && only !== String(i)) continue;
   const L = make(), t0 = Date.now(), r = solve(L, { beam: +(process.env.BEAM || 300) });
