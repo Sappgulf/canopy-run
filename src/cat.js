@@ -13,6 +13,7 @@ export class Cat {
       case 'cheer': return 'sit' + Math.floor(p.time * 2.4 % 6);
       case 'jump': return p.vy < -330 ? 'jump0' : 'jump1';
       case 'apex': return 'apex0';
+      case 'dive': return 'fall1';
       case 'fall': return p.vy < 330 ? 'fall0' : 'fall1';
       case 'slide': return 'slide' + (Math.floor(p.time * 14) % 2);
       case 'wall': return 'wall' + (Math.floor(p.time * 5) % 2);
@@ -35,10 +36,12 @@ export class Cat {
       if (p.floor !== undefined && b[1] > p.floor - 2) b[1] = p.floor - 2;
     }
   }
+  /** Her outline in her own color, for the light she leaves behind. */
+  shape(g, art, p) { g.save(); g.translate(p.x, p.y); g.rotate(p.tilt || 0); g.scale(p.face, 1); put(g, art.shade, .5, JAGUAR.body, this.frame(p), 0, 1); g.restore(); }
   draw(g, art, p, { glow = 1, shadeOnly = false, body = 1, dx = 0, dy = 0, rim = '#a8f5e0' } = {}) {
     const f = this.frame(p), T = this.tail;
     if (T && body) { const path = (o, w0, w1, c) => { for (let i = 1; i < T.length; i++) { const t = i / (T.length - 1); g.strokeStyle = c; g.lineWidth = lerp(w0, w1, t); g.beginPath(); g.moveTo(T[i - 1][0] + dx, T[i - 1][1] + dy + o); g.lineTo(T[i][0] + dx, T[i][1] + dy + o); g.stroke(); } }; g.lineCap = 'round'; path(-.8, 4.6, 3.5, rim); path(.1, 4.7, 3.6, '#17232d'); path(1, 1.8, 1.4, '#0f1820'); }
-    if (T && glow) { g.globalAlpha = glow; g.lineCap = 'butt'; g.strokeStyle = '#58ffdc'; for (let i = 3; i < T.length; i += 2) { const a = T[i - 1], b = T[i]; g.lineWidth = lerp(4, 3, i / T.length); g.beginPath(); g.moveTo(lerp(a[0], b[0], .3) + dx, lerp(a[1], b[1], .3) + dy); g.lineTo(lerp(a[0], b[0], .72) + dx, lerp(a[1], b[1], .72) + dy); g.stroke(); } g.lineCap = 'round'; g.globalAlpha = 1; }
+    if (T && glow) { g.globalAlpha = glow; g.lineCap = 'butt'; g.strokeStyle = art.mark || '#58ffdc'; for (let i = 3; i < T.length; i += 2) { const a = T[i - 1], b = T[i]; g.lineWidth = lerp(4, 3, i / T.length); g.beginPath(); g.moveTo(lerp(a[0], b[0], .3) + dx, lerp(a[1], b[1], .3) + dy); g.lineTo(lerp(a[0], b[0], .72) + dx, lerp(a[1], b[1], .72) + dy); g.stroke(); } g.lineCap = 'round'; g.globalAlpha = 1; }
     g.save(); g.translate(p.x + dx, p.y + dy); g.rotate(p.tilt || 0); g.scale(p.face, 1); const ox = p.act === 'hang' ? -7 : p.act === 'wall' ? -.5 : 0, oy = p.act === 'land' ? 0 : 1; const a0 = g.globalAlpha;
     if (body) put(g, art.jaguar, 1, JAGUAR.body, f, ox, oy); if (glow) { g.globalAlpha = a0 * glow; put(g, art.jaguarGlow, 1, JAGUAR.glow, f, ox, oy); } g.restore(); g.globalAlpha = 1;
   }

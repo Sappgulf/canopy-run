@@ -11,7 +11,13 @@ export class Art {
   async common(tell = () => {}) {
     const names = ['ground', 'ground-rim', 'props', 'props-rim', 'props-glow', 'creatures', 'creatures-glow', 'jaguar', 'jaguar-glow']; let n = 0;
     const got = await Promise.all(names.map(q => this.get(q).then(p => { tell(++n / names.length); return p; }))); this.raw = Object.fromEntries(names.map((q, i) => [q, got[i]]));
-    this.jaguar = this.raw.jaguar; this.jaguarGlow = this.raw['jaguar-glow'];
+    this.wear(this.coat);
+  }
+  /** Her markings in another color. Her black fur has no color to change, so it stays black. */
+  wear(coat = null) {
+    this.coat = coat; this.mark = coat?.c || '#58ffdc'; if (!this.raw) return; { const m = this.raw.jaguar, c = this.shade = canvas(m.width / 2, m.height / 2), g = c.getContext('2d'); g.drawImage(m, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = this.mark; g.fillRect(0, 0, c.width, c.height); } const { jaguar, 'jaguar-glow': glow } = this.raw; if (!coat?.c) { this.jaguar = jaguar; this.jaguarGlow = glow; return; }
+    // only what already shines takes the dye: each pixel is moved by how teal it is
+    const [R, G, B] = [1, 3, 5].map(i => parseInt(coat.c.slice(i, i + 2), 16)), dye = m => { const c = canvas(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data; for (let i = 0; i < p.length; i += 4) { const k = Math.min(1, Math.max(0, (Math.min(p[i + 1], p[i + 2]) - p[i] - 26) / 70)); if (!k) continue; const l = Math.min(1.15, Math.max(p[i + 1], p[i + 2]) / 245), w = Math.max(0, p[i] - 90) * .5; p[i] += (R * l + w - p[i]) * k; p[i + 1] += (G * l + w - p[i + 1]) * k; p[i + 2] += (B * l + w - p[i + 2]) * k; } g.putImageData(d, 0, 0); return c; }; this.jaguar = dye(jaguar); this.jaguarGlow = dye(glow);
   }
   async theme(id, T) {
     if (this.now?.id === id) return this.now;

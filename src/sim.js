@@ -10,6 +10,7 @@ export const TUNE = {
   slide: 345, slideFriction: 300, slideTime: .62, slideJump: 492, slideMax: 470,
   wallSlide: 92, wallX: 262, wallY: 505, wallLock: .15,
   bounce: 770, stomp: 400, stompHeld: 590,
+  leap: 455, dive: 700, diveMax: 860, diveSlide: 390, rush: 300, rushTime: 5, rushSeed: .055, rushFade: .035,
   hw: 11, tall: 32, low: 18,
 };
 const K = TUNE;
@@ -73,6 +74,7 @@ export function newState(level) {
     t: 0, clock: 0, x: level.start[0], y: level.start[1], px: level.start[0], py: level.start[1], vx: 0, vy: 0, face: 1,
     ground: true, on: -1, slope: 0, coyote: 0, buffer: 0, jumping: false, sliding: 0, slideCool: 0, wall: 0, wallCoy: 0, wallDir: 0, lock: 0,
     vine: -1, grip: 0, vineCool: 0, zip: -1, zipK: 0, held: false, downHeld: false,
+    leapt: 0, dive: 0, rush: 0, rushT: 0,
     ward: 1, safe: 0, mode: 'play', dead: 0, cp: -1, deaths: 0, hits: 0, wind: 0,
     foes: new Array(level.foes.length).fill(0), broken: new Array(level.barriers.length).fill(0), crumble: new Array(level.plats.length).fill(0),
     swing: level.vines.flatMap(() => [0, 0]), rocks: new Array(level.rocks.length).fill(-1), fruit: new Array(level.fruit.length).fill(0), shards: [0, 0, 0], got: 0, chase: null, squish: new Array(level.bouncers.length).fill(0),
@@ -82,7 +84,8 @@ const ARR = ['foes', 'broken', 'crumble', 'swing', 'rocks', 'fruit', 'shards', '
 export function cloneState(s) { const o = { ...s }; for (const k of ARR) o[k] = s[k].slice(); if (s.chase) o.chase = { ...s.chase }; return o; }
 
 export class Run {
-  constructor(level, state) { this.level = level; this.s = state || newState(level); this.events = []; this.kind = 'full'; }
+  /** gifts: the moves she has earned, any of leap, dive and rush. */
+  constructor(level, state, gifts = {}) { this.level = level; this.s = state || newState(level); this.events = []; this.gifts = gifts; }
   emit(type, x, y, v) { if (this.events) this.events.push({ type, x, y, v }); }
 
   /** One tick. pad: {left, right, down, up, jump, jumpHit} */
@@ -94,6 +97,7 @@ export class Run {
     s.clock += DT;
     for (const k of ['coyote', 'buffer', 'slideCool', 'wallCoy', 'lock', 'vineCool', 'safe']) if (s[k] > 0) s[k] = Math.max(0, s[k] - DT);
     if (pad.jumpHit) s.buffer = K.buffer;
+    if (s.rushT > 0) { s.rushT = Math.max(0, s.rushT - DT); if (!s.rushT) { s.rush = 0; this.emit('rushend', s.x, s.y); } } else if (s.rush > 0) s.rush = Math.max(0, s.rush - K.rushFade * DT);
     s.held = pad.jump;
     this.tickWorld();
     if (s.vine >= 0) this.swingStep(pad);
@@ -150,7 +154,7 @@ export class Run {
       if (stop && !low) { s.sliding = 0; s.slideCool = .12; }
     } else {
       // ----- run
-      const top = K.run, over = Math.abs(s.vx) > top && Math.sign(s.vx) === dir;
+      const top = s.rushT > 0 ? K.rush : K.run, over = Math.abs(s.vx) > top && Math.sign(s.vx) === dir;
       if (s.ground) {
         if (dir) s.vx = over ? approach(s.vx, dir * top, 330 * DT) : approach(s.vx, dir * top, (Math.sign(s.vx) === -dir ? K.turn : K.accel) * DT);
         else s.vx = approach(s.vx, 0, K.stop * DT);
@@ -167,14 +171,18 @@ export class Run {
           this.emit(slid ? 'longjump' : 'jump', s.x, s.y);
         }
       } else if (s.wallCoy > 0) {
-        const d = -s.wallDir; s.vx = d * K.wallX; s.vy = -K.wallY; s.face = d; s.lock = K.wallLock; s.buffer = 0; s.wallCoy = 0; s.wall = 0; s.jumping = true; this.emit('kick', s.x - d * K.hw, s.y - 18, d);
+        const d = -s.wallDir; s.vx = d * K.wallX; s.vy = -K.wallY; s.face = d; s.lock = K.wallLock; s.buffer = 0; s.wallCoy = 0; s.wall = 0; s.jumping = true; s.leapt = s.dive = 0; this.emit('kick', s.x - d * K.hw, s.y - 18, d);
+      } else if (this.gifts.leap && !s.leapt && !s.dive && s.lock <= 0 && !this.floorNear(s.vy > 0 ? 6 + s.vy * .055 : 0)) {
+        s.leapt = 1; s.vy = -K.leap; s.buffer = 0; s.jumping = true; if (dir) { s.vx = dir * Math.max(s.vx * dir, K.run * .8); s.face = dir; } this.emit('leap', s.x, s.y);
       }
     }
+    // ----- dive
+    if (this.gifts.dive && !s.ground && pad.down && !s.downHeld && !s.dive && !s.sliding && s.coyote <= 0) { s.dive = 1; s.vy = Math.max(s.vy, K.dive); s.jumping = false; s.wall = 0; this.emit('dive', s.x, s.y); }
     // ----- gravity
     if (!s.ground) {
       let grav = s.vy < 0 ? (s.jumping && !pad.jump ? K.gravCut : K.gravUp) : K.gravDown;
       if (Math.abs(s.vy) < K.apex && pad.jump && !pad.down) grav *= K.apexGrav;
-      const cap = pad.down ? K.fastFall : K.maxFall;
+      const cap = s.dive ? K.diveMax : pad.down ? K.fastFall : K.maxFall;
       if (pad.down && s.vy > -60) grav *= 1.5;
       s.vy = Math.min(cap, s.vy + grav * DT);
       s.wind = 0;
@@ -182,7 +190,7 @@ export class Run {
         const on = !w.T || cyc(s.t + (w.phase || 0), w.T) < w.T * .6;
         if (on) { s.wind = 1; if (w.vy) s.vy = approach(s.vy, w.vy, 3600 * DT); if (w.vx) s.vx = approach(s.vx, w.vx, 900 * DT); }
       }
-      if (s.wall && s.vy > K.wallSlide && !pad.down) s.vy = approach(s.vy, K.wallSlide, 5200 * DT);
+      if (s.wall && s.vy > K.wallSlide && !pad.down && !s.dive) s.vy = approach(s.vy, K.wallSlide, 5200 * DT);
     } else { s.vy = 0; s.wind = 0; }
     if (s.vy >= 0) s.jumping = false;
 
@@ -193,9 +201,28 @@ export class Run {
     this.moveX(s.vx * DT, dir);
     this.moveY(s.vy * DT);
     if (wasGround && !s.ground && s.vy >= 0) { s.coyote = K.coyote; if (s.carry) { s.vx += 0; } }
-    if (!wasGround && s.ground) { this.emit('land', s.x, s.y, speed); }
+    if (s.ground) s.leapt = 0;
+    if (!wasGround && s.ground) {
+      this.emit('land', s.x, s.y, speed);
+      if (s.dive) { s.dive = 0; this.slam(); if (pad.down) { const d = dir || s.face; s.face = d; s.vx = d * Math.max(Math.abs(s.vx), K.diveSlide); s.sliding = DT; s.slideCool = 0; this.emit('slide', s.x, s.y); } }
+    }
   }
 
+  /** Is there something to land on within d below her feet? Then a jump press waits for it. */
+  floorNear(d) {
+    const s = this.s, L = this.level; if (d <= 0) return false; const hit = y => y >= s.y - 3 && y <= s.y + d;
+    for (const g of L.spans) if (s.x > g.x0 - 8 && s.x < g.x1 + 8 && hit(L.topOf(g, s.x))) return true;
+    for (let i = 0; i < L.plats.length; i++) { const p = L.plats[i]; if (s.crumble[i] > .55 || Math.abs(p.x - s.x) > 400) continue; const a = platformAt(p, s.t); if (s.x > a[0] - 9 && s.x < a[0] + p.w + 9 && hit(a[1])) return true; }
+    for (const b of this.rects()) if (s.x > b.x - 9 && s.x < b.x + b.w + 9 && hit(b.y)) return true;
+    return false;
+  }
+  /** The end of a dive: everything small nearby feels it. */
+  slam() {
+    const s = this.s, L = this.level; this.emit('slam', s.x, s.y);
+    for (let i = 0; i < L.foes.length; i++) if (!s.foes[i] && Math.abs(L.foes[i].x - s.x) < 400) { const f = foeAt(L.foes[i], s.t, L); if (f.bite && f.stomp && Math.abs(f.x - s.x) < 74 && Math.abs(f.y - s.y) < 44) { s.foes[i] = s.t; this.charge(.12); this.emit('stomp', f.x, f.y, L.foes[i].type); } }
+  }
+  /** Seeds and stomps wake the markings; when they are full she runs wild for a while. */
+  charge(n) { const s = this.s; if (!this.gifts.rush || s.rushT > 0) return; s.rush += n; if (s.rush >= 1) { s.rush = 1; s.rushT = K.rushTime; this.emit('rush', s.x, s.y); } }
   height() { return this.s.sliding ? K.low : K.tall; }
   blockedAbove(x, y) {
     for (const b of this.rects()) if (x + K.hw - 1 > b.x && x - K.hw + 1 < b.x + b.w && y - K.tall < b.y + b.h && y - K.low >= b.y + b.h - 6) return true;
@@ -222,7 +249,7 @@ export class Run {
     for (const b of this.rects()) {
       if (s.y - h >= b.y + b.h - .01 || s.y <= b.y + .01) continue;
       if (s.x + K.hw > b.x && s.x - K.hw < b.x + b.w) {
-        if (b.breakable && s.sliding) { this.smash(b); continue; }
+        if (b.breakable && !b.floor && (s.sliding || s.rushT > 0)) { this.smash(b); continue; }
         // small lip: step up on to it instead of stopping dead
         if (s.y - b.y < 9 && s.vy >= 0) { s.y = b.y; continue; }
         if (ox <= b.x + b.w / 2) hit(b.x - K.hw, 1); else hit(b.x + b.w + K.hw, -1);
@@ -261,6 +288,7 @@ export class Run {
     }
     for (const b of this.rects()) {
       if (s.x + K.hw - 1.5 < b.x || s.x - K.hw + 1.5 > b.x + b.w) continue;
+      if (b.floor && s.dive && oy <= b.y + 3 && s.y >= b.y) { this.smash(b); s.vy = K.dive; continue; } // a dive goes straight through cracked stone
       consider(b.y, b.y, -1, 0);
       if (s.vy < 0 && s.y - h < b.y + b.h && oy - h >= b.y + b.h - 6 && s.y > b.y + b.h) {
         // Clipped a corner: nudge round it.
@@ -310,20 +338,20 @@ export class Run {
         const th = s.swing[i * 2], r = (hy - v.y) / Math.max(.2, Math.cos(th));
         if (r < 40 || r > v.len + 14) continue;
         const rx = v.x + Math.sin(th) * Math.min(r, v.len);
-        if (Math.abs(rx - s.x) < 15) { s.vine = i; s.grip = Math.min(v.len, r); s.swing[i * 2 + 1] = clamp((s.vx * Math.cos(th) - s.vy * Math.sin(th) * .4) / Math.max(60, s.grip), -5, 5); s.jumping = false; s.wall = 0; this.emit('grab', rx, hy); return; }
+        if (Math.abs(rx - s.x) < 15) { s.leapt = s.dive = 0; s.vine = i; s.grip = Math.min(v.len, r); s.swing[i * 2 + 1] = clamp((s.vx * Math.cos(th) - s.vy * Math.sin(th) * .4) / Math.max(60, s.grip), -5, 5); s.jumping = false; s.wall = 0; this.emit('grab', rx, hy); return; }
       }
       for (let i = 0; i < L.zips.length; i++) {
         const z = L.zips[i], k = (s.x - z.x0) / (z.x1 - z.x0); if (k < 0 || k > .9) continue;
         const y = lerp(z.y0, z.y1, k) + Math.sin(k * Math.PI) * z.sag, was = s.py - 44, now = hy;
-        if (s.vy > -40 && was <= y + 6 && now >= y - 5 && now < y + 24) { s.zip = i; s.zipK = k; s.zipV = Math.max(150, Math.abs(s.vx)); this.emit('grab', s.x, y); return; }
+        if (s.vy > -40 && was <= y + 6 && now >= y - 5 && now < y + 24) { s.leapt = s.dive = 0; s.zip = i; s.zipK = k; s.zipV = Math.max(150, Math.abs(s.vx)); this.emit('grab', s.x, y); return; }
       }
     }
     for (let i = 0; i < L.bouncers.length; i++) {
       const b = L.bouncers[i];
-      if (s.vy > -10 && Math.abs(s.x - b.x) < b.w / 2 + 6 && s.y >= b.y - 2 && s.py <= b.y + 10) { s.y = b.y - 1; s.vy = -(b.power || K.bounce); s.ground = false; s.on = -1; s.jumping = false; s.sliding = 0; s.squish[i] = .5; s.coyote = 0; if (b.vx) s.vx = b.vx; this.emit('bounce', b.x, b.y); }
+      if (s.vy > -10 && Math.abs(s.x - b.x) < b.w / 2 + 6 && s.y >= b.y - 2 && s.py <= b.y + 10) { s.y = b.y - 1; s.vy = -(b.power || K.bounce); s.ground = false; s.on = -1; s.jumping = false; s.sliding = 0; s.leapt = s.dive = 0; s.squish[i] = .5; s.coyote = 0; if (b.vx) s.vx = b.vx; this.emit('bounce', b.x, b.y); }
     }
-    for (let i = 0; i < L.fruit.length; i++) if (!s.fruit[i]) { const f = L.fruit[i]; if (Math.abs(f[0] - s.x) < 22 && f[1] > s.y - h - 16 && f[1] < s.y + 12) { s.fruit[i] = 1; s.got++; this.emit('fruit', f[0], f[1], s.got); } }
-    for (let i = 0; i < L.shards.length; i++) if (!s.shards[i]) { const f = L.shards[i]; if (Math.abs(f[0] - s.x) < 25 && f[1] > s.y - h - 20 && f[1] < s.y + 16) { s.shards[i] = 1; this.emit('shard', f[0], f[1], i); } }
+    for (let i = 0; i < L.fruit.length; i++) if (!s.fruit[i]) { const f = L.fruit[i], m = s.rushT > 0 ? 66 : 0; if (Math.abs(f[0] - s.x) < 22 + m && f[1] > s.y - h - 16 - m && f[1] < s.y + 12 + m) { s.fruit[i] = 1; s.got++; this.charge(K.rushSeed); this.emit('fruit', f[0], f[1], s.got); } }
+    for (let i = 0; i < L.shards.length; i++) if (!s.shards[i]) { const f = L.shards[i]; if (Math.abs(f[0] - s.x) < 25 && f[1] > s.y - h - 20 && f[1] < s.y + 16) { s.shards[i] = 1; this.charge(.4); this.emit('shard', f[0], f[1], i); } }
     for (let i = s.cp + 1; i < L.checks.length; i++) { const c = L.checks[i]; if (s.x > c.x - 14 && s.x < c.x + 90 && Math.abs(s.y - c.y) < 90) { s.cp = i; if (!s.ward) s.ward = 1; this.emit('check', c.x, c.y, i); } }
     if (s.x > L.goal[0] - 6 && Math.abs(s.y - L.goal[1]) < 140) { s.mode = 'win'; if (s.vine >= 0) s.vine = -1; this.emit('win', L.goal[0], L.goal[1]); return; }
     // ----- hurt
@@ -342,8 +370,8 @@ export class Run {
       const mx = f.reach ? f.x + f.dir * f.reach / 2 : f.x, w = f.w + (f.reach || 0) / 2;
       if (Math.abs(s.x - mx) < w + hw - 5 && s.y > f.y - f.h && s.y - h < f.y) {
         const above = s.vy > 0 && s.py < f.y - f.h + 13 + (f.air ? 8 : 0);
-        if (f.stomp && above) { s.foes[i] = s.t; s.vy = -(s.held ? K.stompHeld : K.stomp); s.jumping = s.held; s.y = f.y - f.h; s.ground = false; this.emit('stomp', f.x, f.y, e.type); }
-        else if (f.stomp && s.sliding && e.type !== 'snake') { s.foes[i] = s.t; this.emit('stomp', f.x, f.y, e.type); }
+        if (f.stomp && above) { s.foes[i] = s.t; s.vy = -(s.held ? K.stompHeld : K.stomp); s.jumping = s.held; s.y = f.y - f.h; s.ground = false; s.leapt = s.dive = 0; this.charge(.16); this.emit('stomp', f.x, f.y, e.type); }
+        else if (f.stomp && (s.rushT > 0 || s.sliding && e.type !== 'snake')) { s.foes[i] = s.t; this.emit('stomp', f.x, f.y, e.type); }
         else this.hurt(f.x);
         if (s.mode !== 'play') return;
       }
@@ -351,15 +379,16 @@ export class Run {
   }
   hurt(from) {
     const s = this.s; if (s.safe > 0) return;
+    if (s.rushT > 0) { s.safe = .3; return; } // nothing small can stop her now
     s.hits++;
-    if (s.ward > 0) { s.ward--; s.safe = 1.3; s.vine = s.zip = -1; s.vineCool = .4; const d = Math.sign(s.x - from) || -s.face; s.vx = d * 190; s.vy = -330; s.ground = false; s.on = -1; s.sliding = 0; s.lock = .22; s.jumping = false; this.emit('hurt', s.x, s.y - 20); }
+    if (s.ward > 0) { s.ward--; s.safe = 1.3; s.vine = s.zip = -1; s.vineCool = .4; const d = Math.sign(s.x - from) || -s.face; s.vx = d * 190; s.vy = -330; s.ground = false; s.on = -1; s.sliding = 0; s.lock = .22; s.jumping = false; s.dive = 0; s.rush = 0; this.emit('hurt', s.x, s.y - 20); }
     else this.die();
   }
   die(fell) { const s = this.s; if (s.mode !== 'play') return; s.mode = 'dead'; s.dead = 0; s.deaths++; s.vine = s.zip = -1; this.emit('die', s.x, s.y - 20, fell); }
   respawn() {
     const s = this.s, L = this.level, c = s.cp >= 0 ? L.checks[s.cp] : null;
     const [x, y] = c ? [c.x + 10, c.y] : L.start;
-    Object.assign(s, { x, y, px: x, py: y, vx: 0, vy: 0, face: 1, ground: true, on: -1, slope: 0, sliding: 0, wall: 0, wallCoy: 0, lock: 0, vine: -1, zip: -1, mode: 'play', dead: 0, ward: 1, safe: .6, chase: null, buffer: 0, coyote: 0, carry: null });
+    Object.assign(s, { x, y, px: x, py: y, vx: 0, vy: 0, face: 1, ground: true, on: -1, slope: 0, sliding: 0, wall: 0, wallCoy: 0, lock: 0, vine: -1, zip: -1, mode: 'play', dead: 0, ward: 1, safe: .6, leapt: 0, dive: 0, rush: 0, rushT: 0, chase: null, buffer: 0, coyote: 0, carry: null });
     s.foes.fill(0); s.broken.fill(0); s.crumble.fill(0); s.swing.fill(0); s.rocks.fill(-1);
     this.emit('respawn', x, y);
   }

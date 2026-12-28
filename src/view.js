@@ -46,10 +46,14 @@ export class View {
   sparks(x, y, n = 7, c = '#ffd27a', f = 130) { for (let i = 0; i < n; i++) { const a = i / n * TAU + Math.random() * .4; this.bit({ kind: 'spark', x, y, vx: Math.cos(a) * f * (.5 + Math.random() * .6), vy: Math.sin(a) * f * (.5 + Math.random() * .6), drag: 4, life: .4 + Math.random() * .25, r: 2.2, c }); } }
   say(text, x, y, c = '#ffe6b0', size = 10) { this.pop.push({ text, x, y, t: 0, c, size }); }
   react(ev) {
-    const c = this.cam, G = '#58ffdc', chips = (x, y, n, v) => { for (let i = 0; i < n; i++) this.bit({ kind: 'chip', x, y: y + (Math.random() - .5) * 30, vx: v + (Math.random() - .3) * 240, vy: -Math.random() * 230, g: 800, r: 2 + Math.random() * 4, life: .8, a: Math.random() * 6, spin: 12 }); };
+    const c = this.cam, G = this.A.art?.mark || '#58ffdc', chips = (x, y, n, v) => { for (let i = 0; i < n; i++) this.bit({ kind: 'chip', x, y: y + (Math.random() - .5) * 30, vx: v + (Math.random() - .3) * 240, vy: -Math.random() * 230, g: 800, r: 2 + Math.random() * 4, life: .8, a: Math.random() * 6, spin: 12 }); };
     for (const e of ev) switch (e.type) {
       case 'jump': this.puff(e.x, e.y, 3); break;
       case 'longjump': this.puff(e.x, e.y, 6, -1); this.leaves(e.x, e.y - 4, 4, 90); break;
+      case 'leap': this.ring(e.x, e.y - 4, G, 34); this.sparks(e.x, e.y, 9, G, 120); break;
+      case 'dive': this.sparks(e.x, e.y - 20, 6, G, 110); break;
+      case 'slam': this.ring(e.x, e.y - 4, G, 84); this.puff(e.x, e.y, 9, 0, 1.2); this.sparks(e.x, e.y - 4, 12, G, 230); this.leaves(e.x, e.y - 6, 5, 150); c.shake = 5; break;
+      case 'rush': this.ring(e.x, e.y - 18, G, 150); this.ring(e.x, e.y - 18, '#ffffff', 80); this.sparks(e.x, e.y - 18, 30, G, 340); this.say('MOON RUSH', e.x, e.y - 62, '#eafff6', 15); c.shake = 6; break;
       case 'land': if (e.v > 180) { this.land = clamp(e.v / 640, .3, 1); this.puff(e.x, e.y, e.v > 480 ? 7 : 4); if (e.v > 600) c.shake = 2.5; } break;
       case 'slide': this.puff(e.x, e.y, 4, -1); break;
       case 'kick': this.puff(e.x, e.y, 5, e.v); this.sparks(e.x, e.y, 5, G, 90); break;
@@ -75,15 +79,16 @@ export class View {
   tick(s, dt) {
     this.t += dt; this.land = Math.max(0, this.land - dt * 4.5); this.flash = Math.max(0, this.flash - dt * 1.6);
     for (const b of this.bits) { b.t += dt; b.vy += b.g * dt; const k = Math.exp(-b.drag * dt); b.vx *= k; b.vy *= k; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.spin * dt; } this.bits = this.bits.filter(b => b.t < b.life); for (const p of this.pop) p.t += dt; this.pop = this.pop.filter(p => p.t < 1.3); if (this.squash) { this.squash.t += dt; if (this.squash.t > .35) this.squash = null; }
-    const act = s.mode === 'win' ? (s.ground ? (Math.abs(s.vx) > 40 ? 'run' : 'cheer') : 'fall') : s.safe > .95 && s.lock > 0 ? 'hurt' : s.vine >= 0 || s.zip >= 0 ? 'hang' : s.sliding ? 'slide' : s.wall ? 'wall' : s.ground ? (Math.abs(s.vx) > 22 ? 'run' : 'idle') : s.vy < -90 ? 'jump' : s.vy < 110 ? 'apex' : 'fall'; this.act = act;
+    const act = s.mode === 'win' ? (s.ground ? (Math.abs(s.vx) > 40 ? 'run' : 'cheer') : 'fall') : s.safe > .95 && s.lock > 0 ? 'hurt' : s.vine >= 0 || s.zip >= 0 ? 'hang' : s.sliding ? 'slide' : s.wall ? 'wall' : s.ground ? (Math.abs(s.vx) > 22 ? 'run' : 'idle') : s.dive ? 'dive' : s.vy < -90 ? 'jump' : s.vy < 110 ? 'apex' : 'fall'; this.act = act;
     if (act === 'slide' && s.ground && Math.random() < dt * 24) this.puff(s.x - s.face * 20, s.y, 1, -s.face * .4, .8); if (act === 'wall' && Math.random() < dt * 24) this.puff(s.x + s.wallDir * 9, s.y - 6, 1, -s.wallDir * .3, .6);
+    this.echoT = (this.echoT || 0) - dt; if (!s.rushT && !s.dive) { if (this.echo?.length && this.echoT < 0) { this.echo.shift(); this.echoT = .045; } } else if (this.echoT < 0 && s.mode === 'play') { (this.echo ??= []).push({ ...this.pose(s) }); if (this.echo.length > 6) this.echo.shift(); this.echoT = .045; }
     if (Math.abs(s.vx) > 260 && !this.calm && Math.random() < dt * 34) this.bit({ kind: 'line', x: s.x - s.face * 24, y: s.y - 6 - Math.random() * 26, vx: s.vx * .2, r: 14 + Math.random() * 24, life: .2, dir: s.face });
     for (const p of this.scene.plants) { const d = s.x - p.x; if (Math.abs(d) < 34 && Math.abs(s.y - p.y) < 60) p.push = lerp(p.push, clamp(s.vx / 260, -1, 1) * .42, .22); else p.push *= Math.exp(-dt * 3.2); }
     // near a ledge she shuffles back until all four paws have ground under them
     let lean = 0; if (s.ground) { const L = this.level, q = s.on >= 0 && L.plats[s.on], at = q && platformAt(q, s.t), near = u => q ? q.kind === 'plank' || u > at[0] - 3 && u < at[0] + q.w + 3 : Math.abs(L.groundY(u, 1e9) - s.y) < 14; const f = near(s.x + 21), b = near(s.x - 21); if (!f && b) for (let u = 21; u > 0 && !near(s.x + u); u -= 1.5) lean = u - 21 - 1.5; if (f && !b) for (let u = 21; u > 0 && !near(s.x - u); u -= 1.5) lean = 21 - u + 1.5; if (lean < 0) lean = Math.max(-19, lean); lean *= clamp(1 - Math.abs(s.vx) / 150); } this.lean = lerp(this.lean || 0, s.ground ? lean : 0, 1 - Math.exp(-dt * 14));
     this.cat.update(this.pose(s), dt); if (!this.calm && this.T.embers && Math.random() < dt * 26) this.bit({ kind: 'ember', x: this.cam.x + Math.random() * this.w, y: this.cam.y + this.h * (.5 + Math.random() * .6), vx: 20 + Math.random() * 40, vy: -40 - Math.random() * 70, r: 1 + Math.random() * 1.6, life: 2 + Math.random() * 2 });
   }
-  pose(s, x = s.x, y = s.y) { const v = s.vine >= 0 ? s.swing[s.vine * 2 + 1] : 0; return { x, y, face: this.act === 'wall' ? s.wallDir || s.face : s.face, act: this.act, speed: Math.abs(s.vx), vx: s.vx, vy: s.vy, time: this.t, land: this.land, swing: clamp(-v * s.face / 3, -1, 1), floor: s.ground ? s.y : undefined, tilt: s.ground && this.act !== 'idle' && this.act !== 'cheer' ? Math.atan(s.slope) * .85 : s.vine >= 0 ? -s.swing[s.vine * 2] * .7 : s.act === 'fall' ? .1 : 0 }; }
+  pose(s, x = s.x, y = s.y) { const v = s.vine >= 0 ? s.swing[s.vine * 2 + 1] : 0; return { x, y, face: this.act === 'wall' ? s.wallDir || s.face : s.face, act: this.act, speed: Math.abs(s.vx), vx: s.vx, vy: s.vy, time: this.t, land: this.land, swing: clamp(-v * s.face / 3, -1, 1), floor: s.ground ? s.y : undefined, tilt: s.ground && this.act !== 'idle' && this.act !== 'cheer' ? Math.atan(s.slope) * .85 : s.dive ? .95 * s.face : s.vine >= 0 ? -s.swing[s.vine * 2] * .7 : s.act === 'fall' ? .1 : 0 }; }
 
   light(g, x, y, r, c, a) { if (r <= 0 || a <= 0) return; g.globalCompositeOperation = 'lighter'; const o = g.globalAlpha; g.globalAlpha = Math.min(1, a) * o; g.drawImage(lightOf(c), x - r, y - r, r * 2, r * 2); g.globalAlpha = o; g.globalCompositeOperation = 'source-over'; }
   prop(g, n, x, y) { put(g, this.A.props, this.A.k, PROPS, n, x, y); }
@@ -130,7 +135,7 @@ export class View {
     for (let i = Math.floor(cx / CHUNK); i <= Math.floor((cx + w) / CHUNK); i++) { const q = this.scene.get(i); if (!q) continue; g.drawImage(q.c, q.x, q.y, q.w, q.h); if (q.y + q.h < cy + h) { /* deep pits end in dark */ } }
     // the glow of caps and lamps
     for (const l of this.scene.lamps) if (l.c !== '#ff4a38' && on(l.x, l.r)) this.light(g, l.x, l.y, l.r * .62, l.c, (l.c === '#3cf0c0' ? .5 : .3) + .05 * Math.sin(t * 1.7 + l.x));
-    for (let i = 0; i < L.barriers.length; i++) { const b = L.barriers[i]; if (!s.broken[i] && on(b.x)) { this.light(g, b.x + b.w / 2, b.y + b.h / 2, 54, '#ffb04a', .42 + .1 * Math.sin(t * 3)); g.save(); g.translate(b.x, b.y + b.h); g.scale(b.w / 26, b.h / 58); this.prop(g, 'barrier', 0, 2); g.restore(); } }
+    for (let i = 0; i < L.barriers.length; i++) { const b = L.barriers[i]; if (!s.broken[i] && b.floor && onW(b.x, b.w)) this.crack(g, b, i, t); else if (!s.broken[i] && on(b.x)) { this.light(g, b.x + b.w / 2, b.y + b.h / 2, 54, '#ffb04a', .42 + .1 * Math.sin(t * 3)); g.save(); g.translate(b.x, b.y + b.h); g.scale(b.w / 26, b.h / 58); this.prop(g, 'barrier', 0, 2); g.restore(); } }
     for (let i = 0; i < L.plats.length; i++) { const p = L.plats[i], a = platformAt(p, gt); if (onW(a[0], p.w)) this.plat(g, p, a, s.crumble[i], s.on === i ? 1.6 : 0, t); }
     for (let i = 0; i < L.bouncers.length; i++) { const b = L.bouncers[i]; if (on(b.x)) { const q = s.squish[i], k = q > .38 ? 'bouncerDown' : 'bouncer', z = q ? 1 + Math.sin((.5 - q) * 26) * .12 * q * 2 : 1 + Math.sin(t * 2 + b.x) * .012; g.save(); g.translate(b.x, b.y + 21); g.scale(2 - z, z); this.prop(g, k, 0, 0); g.restore(); if (q) this.light(g, b.x, b.y, 80, '#7affd8', q * 1.6); } }
     for (const z of L.signs) if (on(z.x) && !this.still) this.sign(g, z, s);
@@ -144,8 +149,9 @@ export class View {
     // ----- the jaguar
     const x = lerp(s.px, s.x, mixT) + (this.lean || 0), y = lerp(s.py, s.y, mixT);
     if (s.mode !== 'dead') {
-      const m = this.pose(s, x, y), blink = s.safe > 0 && s.safe < 1.05 && s.hits && Math.floor(t * 16) % 2 && !s.ward, mark = s.ward ? 1 : .16 + .1 * Math.sin(t * 9);
-      this.light(g, x + s.face * 3, y - 18, 74, T.kind === 'glow' ? '#6affe0' : T.sky[1], s.ward ? .32 : .2); if (s.ward) this.light(g, x, y - 18, 44, '#58ffdc', .22);
+      (this.echo || []).forEach((q, i, l) => { g.globalAlpha = .06 + .26 * i / l.length; g.globalCompositeOperation = 'lighter'; this.cat.shape(g, A.art, q); }); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      const G = A.art.mark, full = s.rushT > 0, m = this.pose(s, x, y), blink = s.safe > 0 && s.safe < 1.05 && s.hits && Math.floor(t * 16) % 2 && !s.ward, mark = full ? 1 : s.ward ? .72 + s.rush * .28 : .16 + .1 * Math.sin(t * 9);
+      this.light(g, x + s.face * 3, y - 18, 74, T.kind === 'glow' ? '#6affe0' : T.sky[1], s.ward ? .32 : .2); if (s.ward || full) this.light(g, x, y - 18, full ? 96 + Math.sin(t * 16) * 6 : 44 + s.rush * 26, G, full ? .5 : .22 + s.rush * .2);
       if (s.ground) { g.fillStyle = alpha('#000000', .4); g.beginPath(); g.ellipse(x + s.face * 2, y + 2.5, 24, 3, Math.atan(s.slope), 0, TAU); g.fill(); }
       g.globalAlpha = blink ? .45 : 1; this.cat.draw(g, A.art, m, { glow: mark, dx: x - s.x, dy: y - s.y, rim: T.rim, p: m }); g.globalAlpha = 1;
     }
@@ -165,6 +171,14 @@ export class View {
     let [x, y] = a, o = 1; if (k > .55) { if (k < 1.1) { o = 1 - (k - .55) / .55; y += (k - .55) ** 2 * 700; } else if (k > 2.8) o = (k - 2.8) / .4; else return; } else if (k > 0) x += Math.sin(t * 60) * 1.4; y += dip; g.globalAlpha = o; const sizes = { turf: [60, 70, 76, 80, 86, 90, 96], stone: [60, 66, 70, 74, 76, 80] }, put2 = (n, w0) => { g.save(); g.translate(x, y); g.scale(p.w / w0, 1); this.prop(g, n, 0, 0); g.restore(); };
     if (p.kind === 'plank') put2('plank', 58); else if (p.kind === 'log') put2('floatlog', 92); else if (p.kind === 'lily') put2('lily', 74); else { const l = sizes[p.kind === 'stone' ? 'stone' : 'turf'], w = l.reduce((m, q) => Math.abs(q - p.w) < Math.abs(m - p.w) ? q : m); put2((p.kind === 'stone' ? 'slab' : 'turf') + w, w); } g.globalAlpha = 1;
     if (p.kind === 'stone' && p.crumble) { this.light(g, x + p.w / 2, y + 6, 30, '#ffb04a', .3); }
+  }
+  /** Cracked stone: the light under it leaks out. Only a dive breaks it. */
+  crack(g, b, n, t) {
+    const S = this.scale; let q = (this.cracks ??= new Map()).get(n); if (!q || q.S !== S) {
+      const c = canvas((b.w + 8) * S, (b.h + 24) * S), z = c.getContext('2d'); z.setTransform(S, 0, 0, S, 4 * S, 16 * S); z.save(); z.beginPath(); z.rect(0, 0, b.w, b.h); z.clip(); this.scene.tile(z, 'wallS', b.x, b.x + b.w, b.y, b.y + b.h, b.x, b.y); z.fillStyle = alpha(this.T.deep, .25); z.fillRect(0, 0, b.w, b.h); z.restore();
+      for (const [col, w] of [['#ff8a30', 4.5], ['#ffc860', 2], ['#fff2c8', .8]]) { const u = rng(n * 7 + 3); z.strokeStyle = col; z.globalAlpha = w > 4 ? .3 : 1; z.lineWidth = w; z.lineJoin = z.lineCap = 'round'; for (let k = 0; k < b.w / 24; k++) { let x = 10 + k * 24 + u.range(-4, 4), y = 0; z.beginPath(); z.moveTo(x, y); while (y < b.h) { y += u.range(5, 10); x += u.range(-8, 8); z.lineTo(Math.max(3, Math.min(b.w - 3, x)), Math.min(b.h, y)); } z.stroke(); } } z.globalAlpha = 1; z.strokeStyle = alpha(this.T.rim, .5); z.lineWidth = 1.2; z.beginPath(); z.moveTo(0, .6); z.lineTo(b.w, .6); z.stroke(); q = { c, S }; this.cracks.set(n, q);
+    }
+    g.drawImage(q.c, b.x - 4, b.y - 16, b.w + 8, b.h + 24); this.light(g, b.x + b.w / 2, b.y + 6, b.w * .8, '#ffb04a', .4 + .12 * Math.sin(t * 3 + n));
   }
   rail(g, i, a, gt, s) { // ropes strung from plank to plank
     const L = this.level, p = L.plats[i], w = p.w, T = this.T, c = mix('#8a7450', T.tint, .5), n = L.plats[i + 1], b = n && n.kind === 'plank' && Math.abs(n.x - p.x) < 100 ? platformAt(n, gt) : null, q = L.plats[i - 1], first = !(q && q.kind === 'plank' && Math.abs(q.x - p.x) < 100), ends = []; if (first) ends.push([[a[0] - 14, a[1] - 3], [a[0] + 5, a[1]]]); ends.push([[a[0] + w - 5, a[1]], b ? [b[0] + 5, b[1]] : [a[0] + w + 14, a[1] - 3]]); g.strokeStyle = c; g.lineWidth = 1.5; for (const [u, v] of ends) { g.beginPath(); g.moveTo(u[0], u[1] + 3); g.quadraticCurveTo((u[0] + v[0]) / 2, Math.max(u[1], v[1]) + 6, v[0], v[1] + 3); g.stroke(); }

@@ -49,6 +49,11 @@ export class Sound {
     switch (name) {
       case 'jump': this.noise(t, { f: 480, d: .13, v: .16, slide: 2.6 }); this.tone(t, 170, { d: .11, v: .12, slide: 1.9 }); break;
       case 'longjump': this.noise(t, { f: 420, d: .24, v: .22, slide: 3.4 }); this.tone(t, 150, { d: .18, v: .15, slide: 2.2 }); break;
+      case 'leap': this.noise(t, { f: 760, d: .2, v: .16, slide: 2.8 }); this.pluck(t, 76, .12, this.fBus, .3); this.pluck(t + .05, 83, .1, this.fBus, .4); break;
+      case 'dive': this.noise(t, { f: 1900, d: .26, v: .2, slide: .3 }); this.tone(t, 420, { d: .22, v: .12, slide: .3 }); break;
+      case 'slam': this.tone(t, 90, { d: .34, v: .5, slide: .4 }); this.noise(t, { f: 420, q: .4, d: .26, v: .4, slide: .4 }); this.pluck(t, 52, .16, this.fBus, .6); break;
+      case 'rush': chime([64, 71, 76, 83, 88, 95], .05, .2); this.tone(t, 62, { type: 'sawtooth', a: .06, d: .9, v: .26, slide: 2, cut: 900 }); break;
+      case 'rushend': this.pluck(t, 71, .12, this.fBus, .5); this.pluck(t + .09, 64, .12, this.fBus, .7); break;
       case 'land': this.tone(t, 105, { d: .09, v: .24 * v, slide: .6 }); this.noise(t, { f: 420, d: .07, v: .14 * v }); break;
       case 'step': this.tone(t, 120 + n * 22, { d: .035, v: .07, slide: .6 }); this.noise(t, { f: 900, d: .025, v: .035 }); break;
       case 'slide': this.noise(t, { f: 1300, d: .34, v: .17, slide: .4 }); break;

@@ -47,6 +47,8 @@ export class Scene {
     const foot = Math.max(...p.map(q => q[1])) + 2400; if (s.rightOpen) for (let y = y1; y < foot; y += 9) g.lineTo(s.x1 - (stone ? 0 : 3 + (y - y1) * .02) + rag(y, i) * Math.min(1, (y - y1) / 14), y); else g.lineTo(s.x1 + 18, y1), g.lineTo(s.x1 + 18, foot);
     g.lineTo(s.x1, foot); g.lineTo(s.x0, foot); if (s.leftOpen) for (let y = foot; y > p[0][1]; y -= 9) g.lineTo(s.x0 + (stone ? 0 : 3 + (y - p[0][1]) * .02) + rag(y, i + 50) * Math.min(1, (y - p[0][1]) / 14), y); else g.lineTo(s.x0 - 18, foot), g.lineTo(s.x0 - 18, p[0][1]); g.closePath();
   }
+  /** Stone or earth, tiled in world space, painted with its corner at 0,0. */
+  tile(g, name, a, b, y0, y1, ox, oy) { const [tx, ty, tw, th] = GROUND[name], w = tw / 3, h = th / 3, k = this.A.k; for (let x = Math.floor(a / w) * w; x < b; x += w) for (let y = Math.floor(y0 / h) * h; y < y1; y += h) g.drawImage(this.A.ground, tx * k + .5, ty * k + .5, tw * k - 1, th * k - 1, x - ox, y - oy, w + .4, h + .4); }
   * make(i) {
     const R = this.range(i); if (!R) return null; const L = this.L, S = this.S, T = this.T, A = this.A, x0 = i * CHUNK, W = CHUNK, H = R[1] - R[0], k = A.k, c = canvas(W * S, H * S), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const X0 = x0 - 40, X1 = x0 + W + 40, on = (a, b) => b > X0 && a < X1;
     const world = q => q.setTransform(S, 0, 0, S, -x0 * S, -R[0] * S); world(g);
