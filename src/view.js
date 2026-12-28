@@ -21,7 +21,7 @@ export class View {
     this.mist = canvas(256, 64); { const g = this.mist.getContext('2d'), c = mix(T.fog[1], T.glow, .35), r = rng(5); for (let i = 0; i < 34; i++) { const x = r() * 256, y = 32 + r.range(-12, 12), q = r.range(16, 44); for (const o of [-256, 0, 256]) { const k = g.createRadialGradient(x + o, y, 0, x + o, y, q); k.addColorStop(0, alpha(c, .17)); k.addColorStop(1, alpha(c, 0)); g.fillStyle = k; g.fillRect(x + o - q, y - q, q * 2, q * 2); } } g.globalCompositeOperation = 'destination-in'; const v = g.createLinearGradient(0, 0, 0, 64); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(.5, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = v; g.fillRect(0, 0, 256, 64); }
     const r = rng(level.width | 0); this.front = []; for (let x = 100; x < level.width * 1.5; x += r.range(420, 900)) this.front.push({ x, n: 'front' + r.int(1, 3), top: r() < .45, rot: r.range(-.3, .3), ph: r() * 6, k: r.range(.75, 1.15) });
   }
-  resize(w, h, scale) { this.w = w; this.h = h; if (Math.abs(scale - this.scale) > .01) { this.scale = scale; this.scene.S = Math.min(scale, this.lite ? 2 : 3); this.scene.chunks.clear(); } this.cam.ref = undefined; }
+  resize(w, h, scale) { this.w = w; this.h = h; if (Math.abs(scale - this.scale) > .01) { this.scale = scale; this.scene.S = Math.min(scale, this.lite ? 2 : 3); this.scene.clear(); } this.cam.ref = undefined; }
 
   /* ---------- camera ---------- */
   follow(s, dt, snap = false) {
@@ -33,7 +33,11 @@ export class View {
     const kx = snap ? 1 : 1 - Math.exp(-dt * 7.5), ky = snap ? 1 : 1 - Math.exp(-dt * (s.vy > 300 ? 9 : 4.6)); c.x = lerp(c.x, c.tx, kx); c.y = lerp(c.y, c.ty, ky); c.x = clamp(c.x, L.minX, Math.max(L.minX, L.width - w)); c.shake = Math.max(0, c.shake - dt * 22); c.ref = c.ref === undefined || snap ? c.y : lerp(c.ref, c.y, 1 - Math.exp(-dt * .35));
   }
   /** Builds the slices round the camera. Returns true while more is needed. */
-  prepare(all = false) { const a = Math.floor(this.cam.x / CHUNK) - (all ? 1 : 0), b = Math.floor((this.cam.x + this.w) / CHUNK) + 1; for (let i = a; i <= b; i++) if (!this.scene.has(i)) { this.scene.get(i); if (!all) return true; } return false; }
+  prepare(all = false, ms = 2.5) {
+    const a = Math.floor(this.cam.x / CHUNK), b = Math.floor((this.cam.x + this.w) / CHUNK); if (all) { for (let i = a - 1; i <= b + 2; i++) this.scene.get(i); return false; }
+    // a little of the ground ahead each frame, never a whole slice at once
+    const until = performance.now() + ms, back = this.cam.look < 0; for (const i of back ? [a - 1, a - 2, a - 3, b + 1] : [b + 1, b + 2, b + 3, a - 1]) if (!this.scene.has(i)) { this.scene.work(i, until); return true; } return false;
+  }
 
   /* ---------- little bits in the air ---------- */
   bit(o) { if (this.bits.length < (this.lite ? 120 : 220)) this.bits.push({ life: .5, t: 0, vx: 0, vy: 0, g: 0, r: 3, drag: 0, spin: 0, a: 0, ...o }); }
@@ -85,17 +89,30 @@ export class View {
   prop(g, n, x, y) { put(g, this.A.props, this.A.k, PROPS, n, x, y); }
   beast(g, n, x, y, glow = 1) { put(g, this.A.creatures, this.A.k, CREATURES.body, n, x, y); if (glow > 0 && CREATURES.glow[n]) { const a = g.globalAlpha; g.globalAlpha = a * Math.min(1, glow); put(g, this.A.creaturesGlow, 1, CREATURES.glow, n, x, y); g.globalAlpha = a; } }
 
+  /** Copies of the backdrops at just the size they are shown. */
+  shrink(B, w, h) {
+    const A = this.A, T = this.T, m = A.sky, k = Math.max(w / m.width, h / m.height), W = m.width * k, H = m.height * k; this.moonX = T.at[0] * W + (w - W) / 2; this.moonY = T.at[1] * H;
+    const sky = this.sky = canvas(w * B, h * B), g = sky.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, (w - W) / 2 * B, 0, W * B, H * B); if (this.farB === B) return; this.farB = B;
+    this.far = A.far.map(q => { const c = canvas(FAR_W * B, FAR_H * B), z = c.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(q, 0, 0, c.width, c.height); return c; });
+  }
+  /** Sky, three depths of trees and the mist between them. */
+  backdrop(g, cx, cy, w, h, t) {
+    const T = this.T; g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingQuality = 'medium';
+    // sky fills the frame whatever its shape
+    g.drawImage(this.sky, 0, 0, w, h);
+    const rel = clamp((this.cam.ref ?? cy) - cy, -260, 260);
+    for (let d = 0; d < 3; d++) { const m = this.far[d], y = h - FAR_H + SETTLE[d] + rel * PAR[d] * .5 + 14; let x = -(((cx * PAR[d] + d * 431) % FAR_W + FAR_W) % FAR_W); for (; x < w; x += FAR_W) if (x + FAR_W > 0) g.drawImage(m, x, y, FAR_W, FAR_H); if (y + FAR_H < h) { g.fillStyle = T.fog[2]; g.fillRect(0, y + FAR_H - 1, w, h); } if (d === 0) this.light(g, this.moonX, this.moonY, h * .62, T.sky[1], T.kind === 'glow' ? .3 : .34); }
+    g.drawImage(this.dark, 0, 0, w, h);
+    if (!this.lite) { const W = 640, H = 170, y = h * .52 + rel * .25; let x = -(((cx * .5 + t * 9) % W + W) % W); g.globalAlpha = .8; for (; x < w; x += W) g.drawImage(this.mist, x, y, W + 1, H); g.globalAlpha = 1; }
+  }
+
   /* ---------- the picture ---------- */
   draw(g, s, mixT = 1, ghost = null) {
     const T = this.T, L = this.level, w = this.w, h = this.h, S = this.scale, c = this.cam, t = this.t, gt = s.t, A = this.A;
     const shake = this.calm ? 0 : c.shake, cx = Math.round((c.x + (shake ? Math.sin(t * 91) * shake * .5 : 0)) * S) / S, cy = Math.round((c.y + (shake ? Math.cos(t * 77) * shake * .5 : 0)) * S) / S;
     g.setTransform(S, 0, 0, S, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.lineCap = g.lineJoin = 'round'; g.imageSmoothingQuality = 'medium';
-    // sky fills the frame whatever its shape
-    { const m = A.sky, k = Math.max(w / m.width, h / m.height), W = m.width * k, H = m.height * k; this.moonX = T.at[0] * W + (w - W) / 2; this.moonY = T.at[1] * H; g.drawImage(m, (w - W) / 2, 0, W, H); }
-    const rel = clamp((c.ref ?? cy) - cy, -260, 260);
-    for (let d = 0; d < 3; d++) { const m = A.far[d], y = h - FAR_H + SETTLE[d] + rel * PAR[d] * .5 + 14; let x = -(((cx * PAR[d] + d * 431) % FAR_W + FAR_W) % FAR_W); for (; x < w; x += FAR_W) if (x + FAR_W > 0) g.drawImage(m, x, y, FAR_W, FAR_H); if (y + FAR_H < h) { g.fillStyle = T.fog[2]; g.fillRect(0, y + FAR_H - 1, w, h); } if (d === 0) this.light(g, this.moonX, this.moonY, h * .62, T.sky[1], T.kind === 'glow' ? .3 : .34); }
-    g.drawImage(this.dark, 0, 0, w, h);
-    if (!this.lite) { const W = 640, H = 170, y = h * .52 + rel * .25; let x = -(((cx * .5 + t * 9) % W + W) % W); g.globalAlpha = .8; for (; x < w; x += W) g.drawImage(this.mist, x, y, W + 1, H); g.globalAlpha = 1; }
+    // the far jungle is soft, so it is painted small once and stretched: a tenth of the work on a sharp screen
+    { const B = Math.min(S * .6, 1.5), W = Math.max(1, Math.round(w * B)), H = Math.max(1, Math.round(h * B)); let q = this.back; if (!q || q.width !== W || q.height !== H) { q = this.back = canvas(W, H); this.backG = q.getContext('2d', { alpha: false }) || q.getContext('2d'); this.shrink(B, w, h); } const b = this.backG; b.setTransform(W / w, 0, 0, H / h, 0, 0); this.backdrop(b, c.x + (cx - c.x) * (shake ? 1 : 0), cy, w, h, t); g.drawImage(q, 0, 0, w, h); }
     if (T.rain) this.storm(g, gt, w, h);
 
     g.translate(-cx, -cy); const on = (x, m = 80) => x > cx - m && x < cx + w + m, onW = (x, ww, m = 60) => x + ww > cx - m && x < cx + w + m;

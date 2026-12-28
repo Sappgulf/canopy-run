@@ -21,7 +21,7 @@ const go = name => { screenNow = name; body.dataset.screen = name; input.clear()
 const press = (q, f, s = 'ui') => $(q).addEventListener('click', () => { sound.wake(); sound.hit(s); f(); });
 
 function resize() {
-  const r = $('#stage').getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; const dpr = Math.min(devicePixelRatio || 1, 2) * quality; let k = r.height / 340; if (r.width / k < 330) k = r.width / 330; if (r.width / k > 860) k = r.width / 860; const S = k * dpr, W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } size = { w: W / S, h: H / S, scale: S }; if (view) { view.resize(size.w, size.h, S); if (run) view.follow(run.s, 0, true); }
+  const r = $('#stage').getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; const dpr = Math.min(devicePixelRatio || 1, 2) * quality; let k = r.height / 340; if (r.width / k < 330) k = r.width / 330; if (r.width / k > 860) k = r.width / 860; const S = Math.min(k * dpr, 3.4), W = Math.round(r.width * S / k), H = Math.round(r.height * S / k); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } size = { w: W / S, h: H / S, scale: S }; if (view) { view.resize(size.w, size.h, S); if (run) view.follow(run.s, 0, true); }
 }
 let size = { w: 600, h: 340, scale: 2 }, robot = null, tick = 0; const ask = new URLSearchParams(location.search), meter = ask.has('fps') ? body.appendChild(Object.assign(document.createElement('output'), { className: 'fps' })) : null;
 
