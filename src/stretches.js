@@ -56,7 +56,7 @@ export const STRETCHES = {
   /** Downhill on her belly, then a long leap. */
   chute(L, r, hard) { L.run(60).slope(300, 130).trail(-280, 250, 7).run(60).gap(238).arc(-240, -50, 240, 70, 7).run(200); if (hard > .5) L.thorns(-96, 40); return L.run(80); },
   /** Swinging stones over a drop. */
-  swings(L, r, hard) { L.run(110).gap(350).plat(-296, 0, 72, { kind: 'stone' }).plat(-168, 0, 168, { kind: 'stone' }).foe('pendulum', -198, { dy: -220, len: 160, T: 2.8 - hard * .3, arc: .74 }).foe('pendulum', -66, { dy: -220, len: 152, T: 2.8 - hard * .3, phase: .9, arc: .74 }).row(-288, -24, 2).row(-158, -24, 2); return L.run(170); },
+  swings(L, r, hard) { const T = 2.8 - hard * .3; L.run(110).gap(350).plat(-300, 0, 130, { kind: 'stone' }).plat(-116, 0, 116, { kind: 'stone' }).foe('pendulum', -235, { dy: -220, len: 152, T, arc: .74 }).foe('pendulum', -58, { dy: -220, len: 152, T, phase: .9, arc: .74 }).row(-290, -14, 3, 36).row(-104, -14, 3, 32); return L.run(170); },
   /** Nuts shaken out of the canopy. */
   nuts(L, r, hard) { L.run(300); for (let i = 0; i < 3 + (hard > .5); i++) L.rock(-230 + i * 76, -180); L.row(-250, -20, 7, 34); return L.gap(120, -30).run(170); },
   /** Bats for stepping stones, with a few real ones. */
