@@ -6,7 +6,7 @@ import { platformAt } from './sim.js';
 const cut = (g, pts, fill, I, w = 1.5) => { trace(g, pts); g.strokeStyle = I; g.lineWidth = w * 2; g.lineJoin = 'round'; g.stroke(); g.fillStyle = fill; g.fill(); };
 const dot = (g, x, y, r, c) => { g.beginPath(); g.arc(x, y, Math.max(.05, r), 0, TAU); g.fillStyle = c; g.fill(); };
 const oval = (g, x, y, rx, ry, c, rot = 0) => { g.beginPath(); g.ellipse(x, y, Math.max(.05, rx), Math.max(.05, ry), rot, 0, TAU); g.fillStyle = c; g.fill(); };
-const eye = (g, x, y, r, I, look = 1, lid = 0) => { dot(g, x, y, r + 1, I); dot(g, x, y, r, '#fff6d6'); oval(g, x + look * r * .35, y + r * .1, r * .5, r * .62, I); dot(g, x + look * r * .5, y - r * .25, r * .2, '#fff'); if (lid) { g.save(); g.beginPath(); g.arc(x, y, r + .4, 0, TAU); g.clip(); g.fillStyle = lid.c; g.beginPath(); g.moveTo(x - r * 1.4, y - r * 1.6); g.lineTo(x + r * 1.4, y - r * 1.6); g.lineTo(x + r * 1.4, y + r * (lid.a + look * lid.k)); g.lineTo(x - r * 1.4, y + r * (lid.a - look * lid.k)); g.fill(); g.restore(); } };
+const eye = (g, x, y, r, I, look = 1, lid = 0) => { dot(g, x, y, r + 1, I); dot(g, x, y, r, '#fff6d6'); oval(g, x + look * r * .35, y + r * .1, r * .5, r * .62, I); dot(g, x + look * r * .5, y - r * .25, r * .2, '#ffffff'); if (lid) { g.save(); g.beginPath(); g.arc(x, y, r + .4, 0, TAU); g.clip(); g.fillStyle = lid.c; g.beginPath(); g.moveTo(x - r * 1.4, y - r * 1.6); g.lineTo(x + r * 1.4, y - r * 1.6); g.lineTo(x + r * 1.4, y + r * (lid.a + look * lid.k)); g.lineTo(x - r * 1.4, y + r * (lid.a - look * lid.k)); g.fill(); g.restore(); } };
 
 export const FOES = {
   beetle(g, T, f, t) {
@@ -30,7 +30,7 @@ export const FOES = {
     for (let i = 5; i < neck.length - 3; i += 5) oval(g, neck[i][0] - 1.2, neck[i][1] - 1, 1.7, 2.3, c2, .5);
     const open = f.out > .1 ? 1 : rise * .5;
     const jaw = curve([[hx - 6, hy + 2], [hx + 3, hy + 3 + open * 5], [hx + 11, hy + 2 + open * 8], [hx + 4, hy + 6 + open * 4], [hx - 5, hy + 6]], true, 4); cut(g, jaw, c2, I);
-    if (open > .2) { fillPts(g, [[hx - 1, hy + 1], [hx + 10, hy + 1], [hx + 8, hy + 2 + open * 6], [hx, hy + 3 + open * 3]], '#ff6a5a'); for (const x of [6, 9.5]) fillPts(g, [[hx + x - 1.4, hy + .5], [hx + x + 1, hy + .5], [hx + x, hy + 5.5]], '#fff'); }
+    if (open > .2) { fillPts(g, [[hx - 1, hy + 1], [hx + 10, hy + 1], [hx + 8, hy + 2 + open * 6], [hx, hy + 3 + open * 3]], '#ff6a5a'); for (const x of [6, 9.5]) fillPts(g, [[hx + x - 1.4, hy + .5], [hx + x + 1, hy + .5], [hx + x, hy + 5.5]], '#ffffff'); }
     const head = curve([[hx - 8, hy + 1], [hx - 6, hy - 6], [hx + 2, hy - 8], [hx + 11, hy - 3], [hx + 13, hy + 1], [hx + 4, hy + 3]], true, 4); cut(g, head, c1, I);
     oval(g, hx, hy - 5, 4, 1.4, c3, .2); eye(g, hx + 2.5, hy - 3.4, 2.5, I, 1, { a: -.3, k: .55, c: c2 });
     if (!rise && Math.sin(t * 5) > .75) { const p = curve([[hx + 12, hy + 1], [hx + 17, hy + 2], [hx + 21, hy]], false, 3); ink(g, p, 1.8, '#e2333f'); }
@@ -48,13 +48,13 @@ export const FOES = {
     const I = T.ink, fl = Math.sin(t * 17), c = T.night ? '#7d4bd0' : '#9b4f8e', d = T.night ? '#46298a' : '#5f2c66';
     for (const s of [-1, 1]) { const w = curve([[s * 3, -10], [s * 13, -18 - fl * 8], [s * 25, -13 - fl * 12], [s * 21, -6 - fl * 6], [s * 16, -8 - fl * 4], [s * 12, -2 - fl * 2], [s * 8, -5], [s * 3, -3]], true, 4); cut(g, w, s < 0 ? d : c, I); ink(g, [[s * 4, -9], [s * 13, -14 - fl * 7], [s * 21, -10 - fl * 10]], 1.2, I); }
     cut(g, ellipsePts(0, -8, 8.4, 8.8), c, I, 1.7); oval(g, 0, -4, 5, 4, '#f1b7c9'); for (const s of [-1, 1]) { cut(g, [[s * 2, -14], [s * 6.6, -13], [s * 6.5, -21]], c, I, 1.2); eye(g, s * 3 + 1, -9.5, 2.5, I, 1, { a: -.4, k: s * .5, c: d }); }
-    for (const s of [-1, 1]) fillPts(g, [[s * 2 - 1, -4.4], [s * 2 + 1, -4.4], [s * 2, -1.4]], '#fff');
+    for (const s of [-1, 1]) fillPts(g, [[s * 2 - 1, -4.4], [s * 2 + 1, -4.4], [s * 2, -1.4]], '#ffffff');
   },
   fish(g, T, f, t) {
     const I = T.ink; g.rotate(-f.tilt * 1.35 + (f.tilt > 0 ? -.1 : .1)); g.translate(0, -8);
     const tail = Math.sin(t * 26) * 5; cut(g, curve([[-12, 0], [-21, -8 + tail], [-18, tail], [-21, 8 + tail]], true, 4), '#ff9d3c', I);
     cut(g, curve([[-3, -8], [3, -15], [8, -8]], true, 4), '#ff9d3c', I); const b = curve([[-13, 0], [-6, -9], [6, -10], [15, -4], [16, 2], [6, 10], [-6, 8]], true, 5); cut(g, b, '#2f9ec4', I, 1.7); g.save(); trace(g, b); g.clip(); oval(g, 3, 8, 15, 6, '#e9f7d0'); oval(g, 0, -7, 9, 2.2, '#9ae8e0', .1); g.restore();
-    fillPts(g, [[8, 2], [16.5, 0], [16, 5], [9, 6]], '#c42a35'); for (let i = 0; i < 3; i++) { fillPts(g, [[9 + i * 2.6, 1.6], [11.4 + i * 2.6, 1.2], [10.2 + i * 2.6, 4]], '#fff'); } eye(g, 8, -3, 2.9, I, 1, { a: -.3, k: .5, c: '#1c6587' });
+    fillPts(g, [[8, 2], [16.5, 0], [16, 5], [9, 6]], '#c42a35'); for (let i = 0; i < 3; i++) { fillPts(g, [[9 + i * 2.6, 1.6], [11.4 + i * 2.6, 1.2], [10.2 + i * 2.6, 4]], '#ffffff'); } eye(g, 8, -3, 2.9, I, 1, { a: -.3, k: .5, c: '#1c6587' });
   },
   croc(g, T, f, t) {
     const I = T.ink, o = f.open, a = o * .62, c = '#5f9e3f', d = '#2f6440', l = '#b7d65a';
