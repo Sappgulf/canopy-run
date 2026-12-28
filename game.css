@@ -56,7 +56,7 @@ kbd { display: inline-block; min-width: 1.7em; margin-right: .3em; padding: .08e
 #d-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; justify-content: center; color: var(--dim); } #d-list b { color: var(--ink); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 44px; text-align: left; } .row small { display: block; color: var(--dim); font-size: .82rem; font-weight: 400; }
 input[type=range] { width: 9rem; accent-color: var(--sun); } input[type=checkbox] { width: 1.5rem; height: 1.5rem; accent-color: var(--sun); flex: none; }
-#s-settings { overflow-y: auto; justify-content: safe center; gap: .55rem; } #s-settings .stack { margin-top: .5rem; }
+#s-settings { background: rgba(3, 14, 22, .88); overflow-y: auto; justify-content: safe center; gap: .55rem; } #s-settings .stack { margin-top: .5rem; }
 
 /* ---------- while running ---------- */
 #hud, #b-pause { display: none; }
@@ -67,7 +67,7 @@ input[type=range] { width: 9rem; accent-color: var(--sun); } input[type=checkbox
 #h-shards { display: inline-flex; gap: 5px; margin-left: .7rem; }
 #h-time { position: absolute; top: max(.8rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 1.15rem; }
 .round { position: absolute; right: max(.8rem, env(safe-area-inset-right)); top: max(.6rem, env(safe-area-inset-top)); width: 46px; min-height: 46px; padding: 0; place-items: center; background: rgba(6, 26, 38, .5); }
-#banner { position: absolute; left: 0; right: 0; top: 22%; display: grid; gap: .1rem; text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 2px 14px rgba(2, 12, 20, .95); padding: 0 1rem; } #banner.on { opacity: 1; } #banner b { font-size: clamp(1.7rem, 6vmin, 3rem); letter-spacing: .02em; line-height: 1.1; } #banner span { color: #cfe8e4; }
+#banner { position: absolute; left: 0; right: 0; top: 22%; display: grid; gap: .1rem; text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 2px 14px rgba(2, 12, 20, .95); padding: 0 1rem; } [data-screen=play] #banner.on { opacity: 1; } #banner b { font-size: clamp(1.7rem, 6vmin, 3rem); letter-spacing: .02em; line-height: 1.1; } #banner span { color: #cfe8e4; }
 
 /* ---------- touch ---------- */
 #deck { display: none; }

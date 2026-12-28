@@ -14,7 +14,7 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; } const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; try { this.setup(new AC()); } catch { this.ctx = null; }
   }
   setup(c) {
-    this.ctx = c; const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.connect(c.destination); this.out = comp; const bus = v => { const g = c.createGain(); g.gain.value = v; g.connect(comp); return g; }; this.mBus = bus(this.music * .5); this.fBus = bus(this.fx * .8); this.aBus = bus(this.music * .3);
+    this.ctx = c; const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; const up = c.createGain(), lid = c.createDynamicsCompressor(); up.gain.value = 2.1; lid.threshold.value = -4; lid.ratio.value = 20; lid.attack.value = .001; comp.connect(up); up.connect(lid); lid.connect(c.destination); this.out = comp; const bus = v => { const g = c.createGain(); g.gain.value = v; g.connect(comp); return g; }; this.mBus = bus(this.music * .5); this.fBus = bus(this.fx * .8); this.aBus = bus(this.music * .3);
     // a soft echo stands in for the size of the jungle
     const d = c.createDelay(1), f = c.createGain(), l = c.createBiquadFilter(), w = c.createGain(); d.delayTime.value = .31; f.gain.value = .38; l.type = 'lowpass'; l.frequency.value = 1900; w.gain.value = .34; d.connect(l); l.connect(f); f.connect(d); l.connect(w); w.connect(comp); this.echo = d;
     const n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); let s = 7; for (let i = 0; i < n; i++) { s = (s * 16807) % 2147483647; a[i] = s / 1073741823.5 - 1; } this.noiseBuf = b;

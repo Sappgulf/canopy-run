@@ -46,7 +46,6 @@ export class Scene {
     const world = q => q.setTransform(S, 0, 0, S, -x0 * S, -R[0] * S); world(g);
     const tile = (q, name, a, b, y0, y1) => { const [tx, ty, tw, th] = GROUND[name], w = tw / 3, h = th / 3; for (let x = Math.floor(a / w) * w; x < b; x += w) for (let y = Math.floor(y0 / h) * h; y < y1; y += h) q.drawImage(A.ground, tx * k + .5, ty * k + .5, tw * k - 1, th * k - 1, x, y, w + .4, h + .4); };
     // hanging stone behind everything
-    for (const b of L.blocks) if (on(b.x, b.x + b.w) && b.look !== 'log' && b.y + b.h < L.groundY(b.x + b.w / 2, 1e4) - 12) for (const x of b.w > 50 ? [b.x + 14, b.x + b.w - 14] : [b.x + b.w / 2]) for (let y = b.y; y > b.y - 420; y -= 19) { g.globalAlpha = clamp((y - b.y + 420) / 260); put(g, A.props, k, PROPS, 'chain', x, y - 20); } g.globalAlpha = 1;
     for (const [s, j] of this.order) {
       if (!on(s.x0 - 18, s.x1 + 18)) continue; const stone = s.style === 'stone', a = Math.max(X0, s.x0 - 20), b = Math.min(X1, s.x1 + 20);
       g.save(); this.outline(g, s, j); g.clip(); tile(g, stone ? 'wallS' : 'wallA', a, b, R[0], R[1]);

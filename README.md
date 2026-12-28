@@ -41,4 +41,4 @@ node tools/shot.mjs 2 3,8,14  # pictures from trail 2 at 3, 8 and 14 seconds
 node tools/site.mjs ../austinmadeit-site/public/demos/canopy-run
 ```
 
-The first Canopy Run, with Mara the explorer, is kept at the tag `mara-original`.
+The first Canopy Run, with Mara the explorer, is kept on the branch `mara-original`.

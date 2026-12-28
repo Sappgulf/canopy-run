@@ -3,7 +3,7 @@ import { TAU, rng, clamp, lerp, smooth, hash, noise1, mix, alpha } from './paint
 import { PROPS, CREATURES, put, canvas } from './art.js';
 import { Scene, CHUNK } from './scene.js';
 import { Cat } from './cat.js';
-import { label } from './letters.js';
+import { label, widthOf } from './letters.js';
 import { foeAt, platformAt } from './sim.js';
 
 const FAR_W = 1400, FAR_H = 480, PAR = [.06, .16, .34], SETTLE = [12, 24, 46];
@@ -75,6 +75,8 @@ export class View {
     if (act === 'slide' && s.ground && Math.random() < dt * 24) this.puff(s.x - s.face * 20, s.y, 1, -s.face * .4, .8); if (act === 'wall' && Math.random() < dt * 24) this.puff(s.x + s.wallDir * 9, s.y - 6, 1, -s.wallDir * .3, .6);
     if (Math.abs(s.vx) > 260 && !this.calm && Math.random() < dt * 34) this.bit({ kind: 'line', x: s.x - s.face * 24, y: s.y - 6 - Math.random() * 26, vx: s.vx * .2, r: 14 + Math.random() * 24, life: .2, dir: s.face });
     for (const p of this.scene.plants) { const d = s.x - p.x; if (Math.abs(d) < 34 && Math.abs(s.y - p.y) < 60) p.push = lerp(p.push, clamp(s.vx / 260, -1, 1) * .42, .22); else p.push *= Math.exp(-dt * 3.2); }
+    // near a ledge she shuffles back until all four paws have ground under them
+    let lean = 0; if (s.ground) { const L = this.level, q = s.on >= 0 && L.plats[s.on], at = q && platformAt(q, s.t), near = u => q ? q.kind === 'plank' || u > at[0] - 3 && u < at[0] + q.w + 3 : Math.abs(L.groundY(u, 1e9) - s.y) < 14; const f = near(s.x + 21), b = near(s.x - 21); if (!f && b) for (let u = 21; u > 0 && !near(s.x + u); u -= 1.5) lean = u - 21 - 1.5; if (f && !b) for (let u = 21; u > 0 && !near(s.x - u); u -= 1.5) lean = 21 - u + 1.5; if (lean < 0) lean = Math.max(-19, lean); lean *= clamp(1 - Math.abs(s.vx) / 150); } this.lean = lerp(this.lean || 0, s.ground ? lean : 0, 1 - Math.exp(-dt * 14));
     this.cat.update(this.pose(s), dt); if (!this.calm && this.T.embers && Math.random() < dt * 26) this.bit({ kind: 'ember', x: this.cam.x + Math.random() * this.w, y: this.cam.y + this.h * (.5 + Math.random() * .6), vx: 20 + Math.random() * 40, vy: -40 - Math.random() * 70, r: 1 + Math.random() * 1.6, life: 2 + Math.random() * 2 });
   }
   pose(s, x = s.x, y = s.y) { const v = s.vine >= 0 ? s.swing[s.vine * 2 + 1] : 0; return { x, y, face: this.act === 'wall' ? s.wallDir || s.face : s.face, act: this.act, speed: Math.abs(s.vx), vx: s.vx, vy: s.vy, time: this.t, land: this.land, swing: clamp(-v * s.face / 3, -1, 1), floor: s.ground ? s.y : undefined, tilt: s.ground && this.act !== 'idle' && this.act !== 'cheer' ? Math.atan(s.slope) * .85 : s.vine >= 0 ? -s.swing[s.vine * 2] * .7 : s.act === 'fall' ? .1 : 0 }; }
@@ -102,6 +104,7 @@ export class View {
     // ropes and chains run up out of sight
     const up = (n, x, y, step) => { for (let q = y; q > cy - step; q -= step) this.prop(g, n, x, q - step); };
     for (let i = 0; i < L.plats.length; i++) { const p = L.plats[i], a = platformAt(p, gt); if (!onW(a[0], p.w) || s.crumble[i] > .55 && s.crumble[i] < 2.8) continue; if (p.kind === 'turf' || !p.kind) { up('rope', a[0] + 9, a[1] + 4, 159); up('rope', a[0] + p.w - 9, a[1] + 4, 159); } else if (p.kind === 'stone') { up('chain', a[0] + 8, a[1] + 4, 59.6); up('chain', a[0] + p.w - 8, a[1] + 4, 59.6); } else if (p.kind === 'plank') this.rail(g, i, a, gt, s); }
+    for (const b of this.hung ??= L.blocks.filter(b => b.look !== 'log' && b.y + b.h < L.groundY(b.x + b.w / 2, 1e4) - 12)) if (onW(b.x, b.w)) for (const x of b.w > 50 ? [b.x + 14, b.x + b.w - 14] : [b.x + b.w / 2]) up('chain', x, b.y + 2, 59.6);
     for (const z of L.zips) if (onW(Math.min(z.x0, z.x1), Math.abs(z.x1 - z.x0))) this.zip(g, z);
     for (let i = 0; i < L.vines.length; i++) if (on(L.vines[i].x, 210)) this.vine(g, L.vines[i], s.swing[i * 2], t, i === s.vine, cy);
     for (const e of L.foes) if (e.type === 'pendulum' && on(e.x, 240)) this.pendulum(g, e, foeAt(e, gt, L), up); else if (e.type === 'crusher' && on(e.x, 90)) { const f = foeAt(e, gt, L), q = f.warn && !this.calm ? Math.sin(t * 70) * 1.2 : 0; up('chain', f.x + q - 18, f.y - f.h + 4, 59.6); up('chain', f.x + q + 18, f.y - f.h + 4, 59.6); this.light(g, f.x, f.y - 24, 60, '#ff5a38', f.warn ? .7 : .3); this.prop(g, 'slabstone', f.x + q, f.y); }
@@ -122,7 +125,7 @@ export class View {
     if (this.squash) { const q = this.squash, n = { beetle: 'beetle0', snake: 'snake0', frog: 'frog1', bat: 'bat0', fish: 'fish1', seed: 'seed0' }[q.type]; if (n) { g.save(); g.translate(q.x, q.y); g.globalAlpha = 1 - q.t / .35; g.scale(1 + .5 * smooth(q.t * 9), .3); this.beast(g, n, 0, 0, .4); g.restore(); } }
     if (ghost) { this.other.update({ ...ghost, time: t, land: 0, swing: 0, tilt: 0, speed: Math.abs(ghost.vx) }, 1 / 60); this.light(g, ghost.x, ghost.y - 18, 34, '#8ab4ff', .3); this.other.draw(g, A.art, { ...ghost, time: t, land: 0, swing: 0, tilt: 0, speed: Math.abs(ghost.vx) }, { body: 0, glow: .5 }); }
     // ----- the jaguar
-    const x = lerp(s.px, s.x, mixT), y = lerp(s.py, s.y, mixT);
+    const x = lerp(s.px, s.x, mixT) + (this.lean || 0), y = lerp(s.py, s.y, mixT);
     if (s.mode !== 'dead') {
       const m = this.pose(s, x, y), blink = s.safe > 0 && s.safe < 1.05 && s.hits && Math.floor(t * 16) % 2 && !s.ward, mark = s.ward ? 1 : .16 + .1 * Math.sin(t * 9);
       this.light(g, x + s.face * 3, y - 18, 74, T.kind === 'glow' ? '#6affe0' : T.sky[1], s.ward ? .32 : .2); if (s.ward) this.light(g, x, y - 18, 44, '#58ffdc', .22);
@@ -185,7 +188,7 @@ export class View {
   sign(g, z, s) { // a hint that glows when you come near
     const near = clamp(1.25 - Math.abs(s.x - z.x) / 200); this.light(g, z.x, z.y - 30, 30, '#58ffdc', .16 + near * .2); this.prop(g, 'marker', z.x, z.y + 3);
     g.save(); g.translate(z.x - 1, z.y - 22); g.lineCap = g.lineJoin = 'round'; const k = z.keys; for (const [c, w] of [[alpha('#58ffdc', .3 + near * .3), 4], ['#a8ffe8', 1.6]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); if (k === 'jump') { g.moveTo(-8, 8); g.quadraticCurveTo(-3, -10, 6, 2); g.moveTo(6, -4); g.lineTo(6, 2.4); g.lineTo(0, 1.4); } else if (k === 'slide') { g.moveTo(-8, -6); g.quadraticCurveTo(-4, 6, 8, 6); g.moveTo(3, 2); g.lineTo(8, 6); g.lineTo(3, 10); } else if (k === 'swing') { g.moveTo(0, -11); g.lineTo(-6, 4); g.moveTo(-7, 7); g.quadraticCurveTo(0, 12, 8, 5); g.moveTo(4, 3); g.lineTo(8.4, 4.6); g.lineTo(6, 9); } else if (k === 'kick') { g.moveTo(8, -11); g.lineTo(8, 10); g.moveTo(-6, 8); g.lineTo(5, 1); g.lineTo(-7, -7); g.moveTo(-7, -2); g.lineTo(-7, -7); g.lineTo(-2, -7); } else if (k === 'stomp') { g.moveTo(0, -11); g.lineTo(0, 1); g.moveTo(-4, -3); g.lineTo(0, 1.4); g.lineTo(4, -3); g.moveTo(-7, 9); g.quadraticCurveTo(0, 2, 7, 9); } else { g.moveTo(-8, 0); g.lineTo(8, 0); g.moveTo(3, -5); g.lineTo(8, 0); g.lineTo(3, 5); } g.stroke(); } g.restore();
-    if (z.text && near > 0) { const text = this.keyText ? this.keyText(z) : z.text, y = z.y - 66 - near * 3; label(g, text, z.x, y, 8, '#eafff6', { align: .5, scale: this.scale * 1.2, edge: 2, edgeColor: this.T.deep, weight: .85, alpha: Math.min(1, near * 2.2) }); }
+    if (z.text && near > 0) { const text = this.keyText ? this.keyText(z) : z.text, y = z.y - 66 - near * 3; const half = widthOf(text, 8) / 2 + 10, mid = this.w > half * 2 ? clamp(z.x, this.cam.x + half, this.cam.x + this.w - half) : this.cam.x + this.w / 2; label(g, text, mid, y, Math.min(8, 8 * this.w / (half * 2)), '#eafff6', { align: .5, scale: this.scale * 1.2, edge: 2, edgeColor: this.T.deep, weight: .85, alpha: Math.min(1, near * 2.2) }); }
   }
   drawBit(g, b) {
     const k = b.t / b.life; if (b.kind === 'puff') { g.globalAlpha = (1 - k) * .3; const r = b.r * (.7 + k); g.drawImage(lightOf(this.T.rim), b.x - r, b.y - r, r * 2, r * 2); g.globalAlpha = 1; }
