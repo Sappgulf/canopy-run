@@ -8,7 +8,7 @@ const SONGS = {
   sky: { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 96, busy: .65, air: 'wind', chords: [0, 4, 5, 2] },
 };
 export class Sound {
-  constructor() { this.ctx = null; this.music = .7; this.fx = .8; this.song = null; this.next = 0; this.step = 0; this.heat = 0; }
+  constructor() { this.ctx = null; this.music = .7; this.fx = .8; this.song = null; this.next = 0; this.step = 0; this.heat = 0; this.ahead = .16; this.test = false; }
   /** Browsers only allow sound after a press, so this runs on the first one. */
   wake() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; } const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; try { this.setup(new AC()); } catch { this.ctx = null; }
@@ -32,8 +32,8 @@ export class Sound {
   air() { if (!this.ctx || !this.song) return; for (const n of this.airs || []) { try { n.g.gain.setTargetAtTime(.0001, this.ctx.currentTime, .4); n.s.stop(this.ctx.currentTime + 2); } catch { } } const c = this.ctx, bed = (f, q, v, type = 'bandpass', wob = 0) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseBuf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = .0001; g.gain.setTargetAtTime(v, c.currentTime, 1); s.connect(b); b.connect(g); g.connect(this.aBus); if (wob) { const o = c.createOscillator(), k = c.createGain(); o.frequency.value = wob; k.gain.value = f * .35; o.connect(k); k.connect(b.frequency); o.start(); } s.start(); return { s, g }; }; this.airs = { crickets: () => [bed(240, .5, .16, 'lowpass')], water: () => [bed(520, .7, .3, 'bandpass', .23), bed(180, .4, .2, 'lowpass')], rain: () => [bed(5200, .4, .2), bed(320, .4, .24, 'lowpass', .11)], fire: () => [bed(170, .5, .3, 'lowpass', .4)], wind: () => [bed(620, 1.6, .28, 'bandpass', .09)] }[this.song.air](); }
   /** Lays notes a little ahead of time. heat from 0 to 1 brings the drums up. */
   tick(quiet = false) {
-    if (!this.ctx || !this.song || this.ctx.state !== 'running') return; const c = this.ctx, S = this.song, beat = 60 / S.bpm / 4; if (!this.airs) this.air(); if (this.next < c.currentTime - .5) this.next = c.currentTime + .05;
-    while (this.next < c.currentTime + .16) {
+    if (!this.ctx || !this.song || (this.ctx.state !== 'running' && !this.test)) return; const c = this.ctx, S = this.song, beat = 60 / S.bpm / 4; if (!this.airs) this.air(); if (this.next < c.currentTime - .5) this.next = c.currentTime + .05;
+    while (this.next < c.currentTime + this.ahead) {
       const t = this.next + (this.step % 2 ? beat * .12 : 0), i = this.step % 16, bar = Math.floor(this.step / 16), ch = S.chords[bar % 4], deg = k => { const n = S.scale.length, d = ch + k; return S.root + S.scale[((d % n) + n) % n] + 12 * Math.floor(d / n); };
       if (this.step % 64 === 0 || !this.motif) this.motif = Array.from({ length: 16 }, (_, k) => this.rnd() < (k % 4 === 0 ? .75 : k % 2 ? .22 : .45) * (S.busy + .25) ? 5 + Math.floor(this.rnd() * 6) : null);
       if (i === 0) { for (const k of [0, 2, 4]) for (const de of [-4, 4]) { const o = c.createOscillator(), l = c.createBiquadFilter(), g = c.createGain(), T = beat * 16; o.type = 'sawtooth'; o.frequency.value = hz(deg(k) + (k ? 12 : 0)); o.detune.value = de; l.type = 'lowpass'; l.frequency.setValueAtTime(260, t); l.frequency.linearRampToValueAtTime(620, t + T * .5); l.frequency.linearRampToValueAtTime(260, t + T); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.05, t + T * .35); g.gain.linearRampToValueAtTime(.0001, t + T * 1.15); o.connect(l); l.connect(g); g.connect(this.mBus); o.start(t); o.stop(t + T * 1.2); } this.tone(t, hz(S.root + S.scale[ch % S.scale.length] - 12), { type: 'triangle', a: .02, d: beat * 13, v: .24, to: this.mBus }); }
@@ -44,8 +44,8 @@ export class Sound {
     }
   }
   /* ---------- effects ---------- */
-  hit(name, v = 1, n = 0) {
-    const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime + .002, chime = (l, gap, vol = .16) => l.forEach((k, i) => this.pluck(t + i * gap, k, vol, this.fBus, .7));
+  hit(name, v = 1, n = 0, at = 0) {
+    const c = this.ctx; if (!c || c.state !== 'running' && !this.test) return; const t = c.currentTime + .002 + at, chime = (l, gap, vol = .16) => l.forEach((k, i) => this.pluck(t + i * gap, k, vol, this.fBus, .7));
     switch (name) {
       case 'jump': this.noise(t, { f: 480, d: .13, v: .16, slide: 2.6 }); this.tone(t, 170, { d: .11, v: .12, slide: 1.9 }); break;
       case 'longjump': this.noise(t, { f: 420, d: .24, v: .22, slide: 3.4 }); this.tone(t, 150, { d: .18, v: .15, slide: 2.2 }); break;
