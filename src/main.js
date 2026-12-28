@@ -16,7 +16,7 @@ const isOpen = i => save.open || i === 0 || (i === BONUS ? shardsHeld() >= NEED 
 const medalFor = (id, t) => { const m = MEDALS[id]; return !t ? '' : t <= m[3] ? 'moon' : t <= m[0] ? 'gold' : t <= m[1] ? 'silver' : t <= m[2] ? 'bronze' : ''; };
 const seedsHeld = () => levels.reduce((n, l) => n + (save.best[l.id]?.fruit || 0), 0), gifts = () => { const n = shardsHeld(); return Object.fromEntries(MOVES.map(m => [m.id, save.open || n >= m.need])); };
 const coatOpen = c => save.open || (c.all ? shardsHeld() >= levels.length * 3 : seedsHeld() >= c.need), wear = () => { const c = COATS.find(q => q.id === save.coat); art.wear(c && coatOpen(c) ? c : null); };
-let tip = null;
+let tip = null, denFrom = 'title';
 
 /* ---------- screens ---------- */
 let screenNow = 'load', settingsFrom = 'title', view = null, run = null, index = 0, mode = 'title', acc = 0, last = 0, stop = 0, tape = [], bannerT = 0, doneT = 0, quality = 1, slow = 0, frames = 0, steps = 0, busy = false;
@@ -52,7 +52,7 @@ function finish() {
   mode = 'done'; go('done');
 }
 function den() { // her moves and her coats
-  const has = shardsHeld(), seeds = seedsHeld(), own = gifts(); $('#den-sum').textContent = `${has} sun shards, ${seeds} seeds`;
+  denFrom = screenNow === 'map' ? 'map' : 'title';  const has = shardsHeld(), seeds = seedsHeld(), own = gifts(); $('#den-sum').textContent = `${has} sun shards, ${seeds} seeds`;
   $('#moves').replaceChildren(...MOVES.map(m => { const li = document.createElement('li'), n = document.createElement('b'), t = document.createElement('span'); li.className = own[m.id] ? 'on' : ''; n.textContent = m.name; t.textContent = own[m.id] ? m.text : `Find ${m.need} sun shards. You have ${has}.`; li.append(n, t); return li; }));
   $('#coats').replaceChildren(...COATS.map(c => { const q = document.createElement('button'), open = coatOpen(c), i = document.createElement('i'), t = document.createElement('span'); q.type = 'button'; q.disabled = !open; q.setAttribute('aria-pressed', String(save.coat === c.id)); i.style.background = c.c || '#58ffdc'; t.textContent = open ? c.name : c.all ? 'All sun shards' : c.need + ' seeds'; q.append(i, t); q.addEventListener('click', () => { sound.wake(); sound.hit('ui'); save.coat = c.id; keep(); wear(); document.querySelectorAll('#coats button').forEach(e => e.setAttribute('aria-pressed', String(e === q))); }); return q; })); go('den');
 }
@@ -69,7 +69,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 const full = () => { const d = document; try { if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else (body.requestFullscreen || body.webkitRequestFullscreen)?.call(body)?.catch?.(() => {}); } catch { } };
 const levels_ = () => { sound.levels(save.music / 10, save.sound / 10); $('#o-music').value = save.music; $('#o-sound').value = save.sound; };
 const leaveSettings = () => { keep(); go(settingsFrom); };
-press('#t-play', () => { let i = Math.min(save.last || 0, BONUS); while (i > 0 && !isOpen(i)) i--; start(i); }); press('#t-map', map); press('#t-den', den); press('#m-den', den); press('#b-pause', pause); press('#p-go', () => go('play')); press('#p-again', () => { reset(); go('play'); }); press('#p-map', map); press('#d-next', () => start(nextTrail())); press('#d-again', () => start(index)); press('#d-map', map); press('#s-map .back', toTitle, 'back'); press('#e-retry', () => location.reload());
+press('#t-play', () => { let i = Math.min(save.last || 0, BONUS); while (i > 0 && !isOpen(i)) i--; start(i); }); press('#t-map', map); press('#t-den', den); press('#m-den', den); press('#b-pause', pause); press('#p-go', () => go('play')); press('#p-again', () => { reset(); go('play'); }); press('#p-map', map); press('#d-next', () => start(nextTrail())); press('#d-again', () => start(index)); press('#d-map', map); press('#s-map [data-to]', toTitle, 'back'); press('#s-den .back', () => denFrom === 'map' ? map() : toTitle(), 'back'); press('#e-retry', () => location.reload());
 document.querySelectorAll('.open-settings').forEach(b => b.addEventListener('click', () => { sound.wake(); sound.hit('ui'); settingsFrom = screenNow; levels_(); $('#o-ghost').checked = save.showGhost; $('#o-thumb').checked = save.thumb; $('#o-calm').checked = save.calm; $('#o-open').checked = save.open; $('#o-wipe').textContent = 'Clear my times'; go('settings'); })); press('#o-back', leaveSettings, 'back'); press('#o-full', full);
 for (const [q, k] of [['#o-music', 'music'], ['#o-sound', 'sound']]) $(q).addEventListener('input', e => { save[k] = +e.target.value; levels_(); sound.hit('ui'); keep(); }); for (const [q, k] of [['#o-ghost', 'showGhost'], ['#o-thumb', 'thumb'], ['#o-calm', 'calm'], ['#o-open', 'open']]) $(q).addEventListener('change', e => { save[k] = e.target.checked; if (view) view.calm = save.calm; body.toggleAttribute('data-thumb', save.thumb); keep(); if (k === 'open') wear(); }); body.toggleAttribute('data-thumb', save.thumb);
 $('#o-wipe').addEventListener('click', e => { if (e.target.textContent !== 'Press again to clear') { e.target.textContent = 'Press again to clear'; return; } save.best = {}; save.ghost = {}; save.last = 0; keep(); e.target.textContent = 'Cleared'; });
