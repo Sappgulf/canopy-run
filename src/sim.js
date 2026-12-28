@@ -10,7 +10,7 @@ export const TUNE = {
   slide: 345, slideFriction: 300, slideTime: .62, slideJump: 492, slideMax: 470,
   wallSlide: 92, wallX: 262, wallY: 505, wallLock: .15,
   bounce: 770, stomp: 400, stompHeld: 590,
-  hw: 8.5, tall: 41, low: 19,
+  hw: 11, tall: 32, low: 18,
 };
 const K = TUNE;
 
@@ -287,7 +287,7 @@ export class Run {
     if (dir) s.face = dir;
     const hx = v.x + Math.sin(th) * s.grip, hy = v.y + Math.cos(th) * s.grip;
     s.vx = Math.cos(th) * om * s.grip; s.vy = -Math.sin(th) * om * s.grip;
-    s.x = hx - s.face * 3; s.y = hy + 48; s.ground = false; s.on = -1; s.sliding = 0;
+    s.x = hx - s.face * 5; s.y = hy + 48; s.ground = false; s.on = -1; s.sliding = 0;
     if (s.buffer > 0) {
       s.buffer = 0; s.vine = -1; s.vineCool = .32; s.coyote = 0;
       s.vx = clamp(s.vx * 1.18 + dir * 60, -430, 430); s.vy = Math.min(s.vy * .75, 40) - 330; s.jumping = true; if (Math.abs(s.vx) > 40) s.face = Math.sign(s.vx); this.emit('release', s.x, s.y);

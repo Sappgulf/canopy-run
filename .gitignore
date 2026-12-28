@@ -1,3 +1,5 @@
 .DS_Store
 output/web-game/
 .vercel
+art/out/
+node_modules/

@@ -159,7 +159,7 @@ function sunTemple() {
   // zigzag climb between three walls
   L.step(-150).run(16).block(-96, -140, 30, 200).run(120).step(-150).run(16).block(-104, -140, 30, 210, { glyph: 4 }).fruit([-60, 100], [-60, 50], [-60, 0]).run(170).shard(-136, -156).plat(-170, -112, 60, { kind: 'stone' }).check(-40);
   L.gap(420).foe('pendulum', -315, { dy: -250, len: 190, T: 2.6 }).foe('pendulum', -105, { dy: -250, len: 190, T: 2.6, phase: 1.3 }).plat(-245, 4, 74, { kind: 'stone' }).arc(-390, -40, 120, 40, 4).arc(-150, -40, 120, 40, 4).vine(-420, -900, 10);
-  L.run(140).foe('flame', -80, { T: 2.4 }).foe('flame', -20, { T: 2.4, phase: 1.2 }).run(80);
+  L.run(220).foe('flame', -150, { T: 3 }).foe('flame', -40, { T: 3, phase: -.35 }).run(60);
   L.gap(200, 40).plat(-140, 10, 70, { kind: 'stone', move: { dx: 0, dy: -110, T: 3.2 } }).plat(-20, -150, 76, { kind: 'stone' }).shard(20, -186);
   L.run(380).goal(-110).run(240);
   return L.done();
@@ -198,7 +198,7 @@ function overClouds() {
   L.start = [80, 300];
   L.run(280).row(-150, -24, 4);
   L.slope(260, 110).trail(-240, 210, 6).run(60).gap(270, -10).arc(-275, -50, 280, 80, 7);
-  L.run(110).drum(-40).gap(220, -120).vine(-60, -230, 170).fruit([-180, -30], [-150, -70], [-120, -96]).run(130).check(-60);
+  L.run(110).drum(-40).gap(260, -90).vine(-120, -210, 180).fruit([-215, -20], [-190, -60], [-160, -84]).run(130).check(-60);
   L.gap(400, 40).foe('bat', -310, { dy: -40, ry: 10 }).foe('bat', -200, { dy: -60, ry: 12, phase: .7 }).foe('bat', -90, { dy: -40, ry: 10, phase: 1.4 }).plat(-345, 30, 60).fruit([-310, -110], [-200, -130], [-90, -110]);
   L.run(150).foe('frog', -70, { hop: 90 }).step(-190).run(16).block(-112, -190, 30, 240, { look: 'log' }).fruit([-50, 120], [-50, 70], [-50, 20]).run(170).check(-90);
   L.gap(560, 120).zip(-560, -240, -60, -100, 24).fruit([-420, -140], [-350, -124], [-280, -108], [-210, -94]).shard(-150, -210).plat(-190, -170, 76);

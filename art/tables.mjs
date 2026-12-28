@@ -1,0 +1,3 @@
+// Collects the sheet layouts into one module the game can import.
+import { readFileSync, writeFileSync } from 'node:fs'; const A = new URL('../assets/', import.meta.url).pathname, j = n => JSON.parse(readFileSync(A + n + '.json')); const w = j('world');
+writeFileSync(new URL('../src/tables.js', import.meta.url).pathname, '// Written by art/tables.mjs: where each picture sits on its sheet [x, y, w, h, anchor x, anchor y, pixels per unit].\n' + Object.entries({ GROUND: w.ground, PROPS: w.props, CREATURES: j('creatures'), JAGUAR: j('jaguar') }).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};`).join('\n') + '\n');

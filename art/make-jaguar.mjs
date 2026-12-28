@@ -1,0 +1,8 @@
+import { frame, FRAME } from './jaguar.mjs'; import { toCanvas } from './sdf.mjs'; import { spread, pack, OUT, save, ASSETS } from './kit.mjs'; import { writeFileSync, readFileSync } from 'node:fs'; import { createRequire } from 'node:module';
+import { createCanvas } from '../tools/dom.mjs'; const { loadImage } = createRequire('/home/claude/tools/')('@napi-rs/canvas');
+const PX = 3.4, L = []; const add = (n, c, f = i => i / c) => { for (let i = 0; i < c; i++) L.push([n, i, f(i)]); };
+add('run', 14); add('walk', 10); add('idle', 6); add('jump', 2, i => i); add('apex', 1); add('fall', 2, i => i); add('land', 1); add('slide', 2, i => i); add('wall', 2, i => i); add('hang', 5, i => i / 4); add('hurt', 1); add('sit', 6);
+await spread(import.meta.url, L.length, i => { const [n, k, t] = L[i], { pic, clay } = frame(n, t, { px: PX, aa: 2 }); save(`jag-${n}-${k}`, toCanvas(pic, 'color')); save(`jag-${n}-${k}-g`, toCanvas(pic, 'glow')); writeFileSync(OUT + `jag-${n}-${k}.json`, JSON.stringify(clay.tail.map(q => +q.toFixed(2)))); });
+const body = [], glow = [], tails = {}; for (const [n, k] of L) { const id = n + k, o = { ox: -FRAME.x0 * PX, oy: (FRAME.y0 + FRAME.h) * PX, px: PX }; body.push({ name: id, canvas: await img(`jag-${n}-${k}`), ...o }); glow.push({ name: id, canvas: await img(`jag-${n}-${k}-g`), ...o }); tails[id] = JSON.parse(readFileSync(OUT + `jag-${n}-${k}.json`)); }
+async function img(n) { const m = await loadImage(OUT + n + '.png'), c = createCanvas(m.width, m.height); c.getContext('2d').drawImage(m, 0, 0); return c; }
+writeFileSync(ASSETS + 'jaguar.json', JSON.stringify({ body: pack(body, 'jaguar.webp', { quality: 90 }), glow: pack(glow, 'jaguar-glow.webp', { quality: 84 }), tails }));
